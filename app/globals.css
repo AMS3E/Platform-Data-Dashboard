@@ -1,0 +1,206 @@
+@import "tailwindcss";
+/* Enter/exit animations used by the shadcn/ui components (data-[state=open]:animate-in, fade-in-0, zoom-in-95, …). */
+@import "tw-animate-css";
+
+/* `dark:` utilities follow the theme chosen in the app (html[data-theme]), not only the OS preference. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Design tokens. Dark is the default theme; html[data-theme="light"] switches to light (set from the pdd_theme
+ * cookie on the server, so the first paint already has the right theme).
+ *
+ * Chart colours were validated with the dataviz palette validator against the card surface of each theme:
+ *  - --series-1..8 (one line per account): adjacent CVD ΔE ≥ 8.4 dark / 9.1 light, normal-vision ΔE ≥ 19.
+ *    Light slots 3, 4, 5 are below 3:1 on white, so multi-series charts always ship a legend and a table view.
+ *  - --chart-accent / --chart-muted: emphasis form (this period in colour, previous period in grey).
+ */
+:root {
+  color-scheme: dark;
+  --background: oklch(0.145 0.006 265);
+  --sidebar: oklch(0.16 0.006 265);
+  --surface: oklch(0.18 0.007 265);
+  --surface-raised: oklch(0.215 0.008 265);
+  --muted: oklch(0.235 0.008 265);
+  --border: oklch(0.27 0.009 265);
+  --border-strong: oklch(0.35 0.01 265);
+  --foreground: oklch(0.965 0.003 265);
+  --muted-foreground: oklch(0.73 0.012 265);
+  --subtle-foreground: oklch(0.62 0.01 265);
+  --primary: oklch(0.68 0.16 262);
+  --primary-foreground: oklch(0.15 0.02 265);
+  --primary-soft: oklch(0.68 0.16 262 / 0.14);
+  --danger: oklch(0.71 0.17 25);
+  --danger-soft: oklch(0.71 0.17 25 / 0.13);
+  --danger-foreground: oklch(0.15 0.02 265);
+  --success: oklch(0.75 0.15 155);
+  --success-soft: oklch(0.75 0.15 155 / 0.12);
+  --warning: oklch(0.83 0.14 80);
+  --warning-soft: oklch(0.83 0.14 80 / 0.12);
+  --info: oklch(0.75 0.12 240);
+  --info-soft: oklch(0.75 0.12 240 / 0.13);
+  --ring: oklch(0.72 0.15 262);
+  --overlay: oklch(0.08 0.01 265 / 0.7);
+  --shadow-popover: 0 12px 32px -8px oklch(0 0 0 / 0.6), 0 0 0 1px var(--border);
+
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #008300;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --chart-accent: oklch(0.66 0.17 262);
+  --chart-muted: oklch(0.53 0.02 260);
+  --chart-grid: oklch(0.25 0.008 265);
+  --chart-axis: var(--subtle-foreground);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: oklch(0.985 0.002 265);
+  --sidebar: oklch(0.975 0.003 265);
+  --surface: oklch(1 0 0);
+  --surface-raised: oklch(1 0 0);
+  --muted: oklch(0.962 0.004 265);
+  --border: oklch(0.915 0.005 265);
+  --border-strong: oklch(0.85 0.007 265);
+  --foreground: oklch(0.21 0.01 265);
+  --muted-foreground: oklch(0.47 0.013 265);
+  --subtle-foreground: oklch(0.54 0.012 265);
+  --primary: oklch(0.53 0.19 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --primary-soft: oklch(0.53 0.19 262 / 0.09);
+  --danger: oklch(0.54 0.2 27);
+  --danger-soft: oklch(0.54 0.2 27 / 0.08);
+  --danger-foreground: oklch(0.99 0 0);
+  --success: oklch(0.5 0.12 155);
+  --success-soft: oklch(0.5 0.12 155 / 0.09);
+  --warning: oklch(0.52 0.12 65);
+  --warning-soft: oklch(0.7 0.14 75 / 0.13);
+  --info: oklch(0.5 0.13 240);
+  --info-soft: oklch(0.5 0.13 240 / 0.08);
+  --ring: oklch(0.6 0.18 262);
+  --overlay: oklch(0.2 0.02 265 / 0.4);
+  --shadow-popover: 0 12px 32px -12px oklch(0.2 0.02 265 / 0.25), 0 0 0 1px var(--border);
+
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+  --chart-accent: oklch(0.55 0.19 262);
+  --chart-muted: oklch(0.47 0.02 260);
+  --chart-grid: oklch(0.93 0.004 265);
+}
+
+/*
+ * shadcn/ui token names (components.json: cssVariables), mapped onto the design tokens above so components added
+ * with `npx shadcn add` use this dashboard's colours in both themes. They are aliases only: change the tokens above.
+ * The radius scale reproduces Tailwind's defaults (sm 4px, md 6px, lg 8px, xl 12px) from one --radius value.
+ */
+:root {
+  --radius: 0.5rem;
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--danger-foreground);
+  --input: var(--border);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-ring: var(--ring);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-input: var(--input);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-popover: var(--shadow-popover);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--primary-soft);
+}
+
+dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(2px);
+}
+
+/* Recharts: no outline box around a focused chart wrapper (the chart has its own focus ring via its container). */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --chart-accent: CanvasText;
+    --chart-muted: GrayText;
+  }
+}
