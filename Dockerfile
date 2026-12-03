@@ -10,8 +10,10 @@ RUN npm ci --no-audit --no-fund
 
 FROM node:${NODE_VERSION}-alpine AS builder
 WORKDIR /app
-# next.config.ts (including the /api rewrite target) is evaluated at build time.
-ARG BACKEND_URL=http://backend:8080
+# Where the backend API listens. next.config.ts bakes it into the /api/* forwarding at build time.
+# Default: the backend in the Dokploy Compose service (network alias pdd-backend on dokploy-network, port 8080), so
+# Dokploy needs no BACKEND_URL setting. The local Compose stacks pass their own value (http://backend:8080).
+ARG BACKEND_URL=http://pdd-backend:8080
 ENV BACKEND_URL=${BACKEND_URL} \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -20,7 +22,10 @@ RUN npm run build
 
 FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production \
+# The same address at runtime, for requests the server itself makes (an environment variable still overrides it).
+ARG BACKEND_URL=http://pdd-backend:8080
+ENV BACKEND_URL=${BACKEND_URL} \
+    NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
