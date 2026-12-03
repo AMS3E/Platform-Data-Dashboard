@@ -14,9 +14,14 @@ import { Select } from "@/components/ui/form-controls";
 import { useGetAccountsQuery } from "@/features/accounts/api/accounts-api";
 import { useGetConnectionsQuery } from "@/features/integrations/api/integrations-api";
 import { useGetComparisonsQuery, useGetMetricDefinitionsQuery, useGetOverviewQuery, useGetTrendsQuery } from "../api/analytics-api";
+import { awaiting } from "@/lib/query-state";
 import { useDateFilters } from "../use-date-filters";
 import { AccountPicker } from "./account-picker";
 import { DateRangeFilter } from "@/features/filters/components/date-range-filter";
+import { useLocalToday } from "@/hooks/use-local-today";
+import { useReportingDayOverride } from "../use-snapshot-reporting-day";
+import { CurrentTotalsNote, NoTotalsBeforeFirstSave } from "./channel/current-totals";
+import { PublishedByAccount } from "./channel/published-in-period";
 import { PlatformAccountsTable } from "./platform-accounts-table";
 import { TrendChart } from "./trend-chart";
 import { DEFAULT_KPIS } from "./channel/kpi-preferences";
@@ -29,6 +34,11 @@ const PUBLIC_GROUP = "public";
 /** One platform: its accounts, then charts and a comparison for the accounts chosen in the picker. */
 export function PlatformAnalyticsView({ slug }: { slug: string }) {
   const meta = platformBySlug(slug);
+  // TikTok reports current totals only: while its page is shown the presets end on today in UTC (its day), so the
+  // accounts' newest totals are in the range (decisions #92, #93).
+  const utcToday = useLocalToday("UTC");
+  const currentTotals = !!meta?.currentTotalsOnly;
+  useReportingDayOverride(currentTotals ? `platform:${meta!.code}` : null, currentTotals ? utcToday : null);
   const filters = useDateFilters();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -117,6 +127,12 @@ export function PlatformAnalyticsView({ slug }: { slug: string }) {
     [s.accountId ? accountNames.get(s.accountId) ?? "Account" : null, s.dimensionValue].filter(Boolean).join(" · ") ||
     meta.name;
   const nouns = meta.accountNounPlural;
+  // Current-totals platforms (TikTok): the first day any account saved totals. A period that ended before it has no
+  // totals to chart or compare; its published videos are listed instead.
+  const firstSaved = currentTotals
+    ? (platformAccounts.map((a) => a.historyAvailableFrom).filter((d): d is string => !!d).sort()[0] ?? null)
+    : null;
+  const beforeTotals = !!firstSaved && to < firstSaved;
 
   return (
     <>
@@ -136,7 +152,19 @@ export function PlatformAnalyticsView({ slug }: { slug: string }) {
         description={`Metrics as defined by ${meta.name}.`}
       />
       <div className="mb-6">
-        <DateRangeFilter filters={filters} />
+        <DateRangeFilter
+          filters={filters}
+          note={
+            currentTotals ? (
+              <CurrentTotalsNote
+                platform={meta.name}
+                first={firstSaved}
+                latest={filters.reportingDay}
+                rangeFrom={from}
+              />
+            ) : undefined
+          }
+        />
       </div>
 
       {overview.isLoading || accounts.isLoading ? (
@@ -179,7 +207,7 @@ export function PlatformAnalyticsView({ slug }: { slug: string }) {
             <h2 id="accounts-heading" className="mb-3 text-sm font-semibold capitalize">
               {nouns} · {accountList.length}
             </h2>
-            <PlatformAccountsTable platform={meta.code} accounts={accountList} kpis={kpis} definitions={definitionMap} />
+            <PlatformAccountsTable platform={meta.code} accounts={accountList} kpis={kpis} definitions={definitionMap} updating={awaiting(overview)} />
           </section>
 
           {accountList.length > 1 ? (
@@ -194,82 +222,99 @@ export function PlatformAnalyticsView({ slug }: { slug: string }) {
             </div>
           ) : null}
 
-          <section aria-labelledby="trends-heading" className="mb-8">
-            <h2 id="trends-heading" className="mb-3 text-sm font-semibold">
-              Trends
-            </h2>
-            {trends.isLoading || trends.isFetching ? (
-              <Skeleton className="h-72" />
-            ) : trends.isError ? (
-              <ErrorState error={trends.error} onRetry={trends.refetch} />
-            ) : (
-              <div className="grid gap-6 xl:grid-cols-2">
-                {trendDefinitions.map((definition) => (
-                  <div key={definition.code} className="rounded-lg border border-border bg-surface p-4">
-                    <TrendChart
-                      title={definition.displayName}
-                      unit={definition.unit}
-                      series={(trends.data?.series ?? []).filter((s) => s.metricCode === definition.code)}
-                      seriesLabel={label}
-                      annotations={(trends.data?.annotations ?? []).filter((a) => a.platform === meta.code)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          {currentTotals ? (
+            <PublishedByAccount
+              platform={meta.code}
+              platformName={meta.name}
+              accounts={accountList.filter((a) => chosenIds.includes(a.id))}
+              names={accountNames}
+              range={filters.range}
+              latestDay={filters.latestDay}
+            />
+          ) : null}
 
-          <section aria-labelledby="comparison-heading">
-            <h2 id="comparison-heading" className="mb-3 text-sm font-semibold">
-              Comparison
-            </h2>
-            {comparisons.isLoading || comparisons.isFetching ? (
-              <Skeleton className="h-48" />
-            ) : comparisons.isError ? (
-              <ErrorState error={comparisons.error} onRetry={comparisons.refetch} />
-            ) : (comparisons.data?.items.length ?? 0) === 0 ? (
-              <EmptyState title="No comparisons for this period" />
-            ) : (
-              <TableContainer>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="capitalize">{meta.accountNoun}</TableHead>
-                      <TableHead>Metric</TableHead>
-                      <TableHead className="text-right">Current</TableHead>
-                      <TableHead className="text-right">Previous</TableHead>
-                      <TableHead className="text-right">Change</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {comparisons.data!.items.map((c) => (
-                      <TableRow key={`${c.accountId}-${c.metricCode}`}>
-                        <TableCell>
-                          {c.accountId ? (
-                            <Link href={`/analytics/${meta.slug}/${c.accountId}`} className="hover:underline">
-                              {accountNames.get(c.accountId) ?? "Account"}
-                            </Link>
-                          ) : (
-                            `All ${nouns}`
-                          )}
-                        </TableCell>
-                        <TableCell>{definitionMap.get(c.metricCode)?.displayName ?? c.metricCode}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatMetricValue(c.current.value, c.unit)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{c.previous ? formatMetricValue(c.previous.value, c.unit) : EM_DASH}</TableCell>
-                        <TableCell className="text-right tabular-nums" title={c.changeSuppressedReason ?? undefined}>
-                          {c.percentChange === null && c.absoluteChange === null
-                            ? c.platform === "YOUTUBE" && c.changeSuppressedReason
-                              ? "Not shown (YouTube policy)"
-                              : EM_DASH
-                            : formatPercentChange(c.percentChange)}
-                        </TableCell>
-                      </TableRow>
+          {beforeTotals ? (
+            <NoTotalsBeforeFirstSave platformName={meta.name} first={firstSaved!} latest={filters.reportingDay} />
+          ) : (
+            <>
+              <section aria-labelledby="trends-heading" className="mb-8">
+                <h2 id="trends-heading" className="mb-3 text-sm font-semibold">
+                  Trends
+                </h2>
+                {trends.isLoading || trends.isFetching ? (
+                  <Skeleton className="h-72" />
+                ) : trends.isError ? (
+                  <ErrorState error={trends.error} onRetry={trends.refetch} />
+                ) : (
+                  <div className="grid gap-6 xl:grid-cols-2">
+                    {trendDefinitions.map((definition) => (
+                      <div key={definition.code} className="rounded-lg border border-border bg-surface p-4">
+                        <TrendChart
+                          title={definition.displayName}
+                          unit={definition.unit}
+                          series={(trends.data?.series ?? []).filter((s) => s.metricCode === definition.code)}
+                          seriesLabel={label}
+                          annotations={(trends.data?.annotations ?? []).filter((a) => a.platform === meta.code)}
+                        />
+                      </div>
                     ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </section>
+                  </div>
+                )}
+              </section>
+    
+              <section aria-labelledby="comparison-heading">
+                <h2 id="comparison-heading" className="mb-3 text-sm font-semibold">
+                  Comparison
+                </h2>
+                {comparisons.isLoading || comparisons.isFetching ? (
+                  <Skeleton className="h-48" />
+                ) : comparisons.isError ? (
+                  <ErrorState error={comparisons.error} onRetry={comparisons.refetch} />
+                ) : (comparisons.data?.items.length ?? 0) === 0 ? (
+                  <EmptyState title="No comparisons for this period" />
+                ) : (
+                  <TableContainer>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="capitalize">{meta.accountNoun}</TableHead>
+                          <TableHead>Metric</TableHead>
+                          <TableHead className="text-right">Current</TableHead>
+                          <TableHead className="text-right">Previous</TableHead>
+                          <TableHead className="text-right">Change</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {comparisons.data!.items.map((c) => (
+                          <TableRow key={`${c.accountId}-${c.metricCode}`}>
+                            <TableCell>
+                              {c.accountId ? (
+                                <Link href={`/analytics/${meta.slug}/${c.accountId}`} className="hover:underline">
+                                  {accountNames.get(c.accountId) ?? "Account"}
+                                </Link>
+                              ) : (
+                                `All ${nouns}`
+                              )}
+                            </TableCell>
+                            <TableCell>{definitionMap.get(c.metricCode)?.displayName ?? c.metricCode}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatMetricValue(c.current.value, c.unit)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{c.previous ? formatMetricValue(c.previous.value, c.unit) : EM_DASH}</TableCell>
+                            <TableCell className="text-right tabular-nums" title={c.changeSuppressedReason ?? undefined}>
+                              {c.percentChange === null && c.absoluteChange === null
+                                ? c.platform === "YOUTUBE" && c.changeSuppressedReason
+                                  ? "Not shown (YouTube policy)"
+                                  : EM_DASH
+                                : formatPercentChange(c.percentChange)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </section>
+            </>
+          )}
         </>
       )}
     </>

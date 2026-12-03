@@ -23,6 +23,11 @@ export interface CountHistoryInput {
   reportingDay: string;
   /** The platform's reporting time zone: a new day becomes complete when it ends there. */
   platformZone: string;
+  /**
+   * The platform returns current totals only (TikTok): the dashboard saves them once a day, so the previous period has
+   * a total once a day is saved, not released.
+   */
+  snapshot?: boolean;
 }
 
 const monthDay = (isoDate: string) =>
@@ -52,7 +57,9 @@ export function countHistory(x: CountHistoryInput): { line: string; full: string
   }
   const zone = getDisplayTimeZone();
   const since = formatCalendarDate(x.firstRecorded);
-  const intro = `${x.platformName} gives only today's count, so the dashboard records it itself, since ${since}.`;
+  const intro = x.snapshot
+    ? `${x.platformName} gives only today's totals, so the dashboard saves them once a day, since ${since}.`
+    : `${x.platformName} gives only today's count, so the dashboard records it itself, since ${since}.`;
   if (releaseDay === null) {
     return {
       line: `Recorded since ${monthDay(x.firstRecorded)}`,
@@ -62,8 +69,14 @@ export function countHistory(x: CountHistoryInput): { line: string; full: string
   const ends = platformDayWindow(releaseDay, x.platformZone).end; // the day is complete when it ends on the platform's clock
   const when = zonedFormat({ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }, zone).format(ends);
   return {
-    line: `Recorded since ${monthDay(x.firstRecorded)} · compared once ${monthDay(releaseDay)} is released`,
-    full: `${intro} The previous period has a count once ${x.platformName} has released its daily analytics for `
-      + `${formatCalendarDate(releaseDay)} (that day ends ${when} ${timeZoneLabel(zone).split(" (")[0]} time).`,
+    // A day in a later year says which (Last 2 years compares two years later: "Nov 29, 2028", not "Nov 29").
+    line: `Recorded since ${monthDay(x.firstRecorded)} · compared once ${
+      releaseDay.slice(0, 4) === x.reportingDay.slice(0, 4) ? monthDay(releaseDay) : formatCalendarDate(releaseDay)
+    } is ${x.snapshot ? "saved" : "released"}`,
+    full: x.snapshot
+      ? `${intro} The previous period has a total once the dashboard has saved ${x.platformName}'s totals for `
+        + `${formatCalendarDate(releaseDay)} (that day ends ${when} ${timeZoneLabel(zone).split(" (")[0]} time).`
+      : `${intro} The previous period has a count once ${x.platformName} has released its daily analytics for `
+        + `${formatCalendarDate(releaseDay)} (that day ends ${when} ${timeZoneLabel(zone).split(" (")[0]} time).`,
   };
 }

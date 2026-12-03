@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Info, Loader2, SlidersHorizontal } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Sparkline } from "@/components/charts/sparkline";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,7 +21,7 @@ function cardValue(value: number, unit: MetricUnit): string {
 }
 
 /** The comparison line of a card: change where allowed, otherwise the previous value, or why there is none. */
-function ComparisonLine({
+export function ComparisonLine({
   info,
   unit,
   code,
@@ -109,11 +109,17 @@ function MissingLine({ state, platformName }: { state: Exclude<CardState, { kind
         </span>
       );
     case "not-recorded":
-      return <span className="text-xs text-muted-foreground">Not recorded yet in this period</span>;
+      // A period before the dashboard started recording the count: from when it is recorded.
+      return (
+        <span className="text-xs text-muted-foreground">
+          {state.since ? `Recorded from ${formatCalendarDate(state.since)}` : "Not recorded yet in this period"}
+        </span>
+      );
     default:
+      // The reason on the card itself (e.g. "Stored history starts on Oct 4, 2026."), not only in a tooltip.
       return (
         <span className="text-xs text-muted-foreground" title={state.reason ?? undefined}>
-          No data for this period
+          {state.kind === "no-data" && state.reason ? state.reason : "No data for this period"}
         </span>
       );
   }
@@ -156,6 +162,7 @@ function KpiCard({
   panelId,
   platformName,
   history,
+  extra,
   onSelect,
 }: {
   definition: MetricDefinition;
@@ -167,6 +174,8 @@ function KpiCard({
   panelId: string;
   platformName: string;
   history?: { line: string; full: string } | null;
+  /** One more line under the comparison (TikTok's engagement rate beside its engagement count). */
+  extra?: ReactNode;
   onSelect: () => void;
 }) {
   const points = numericPoints(series?.points);
@@ -198,6 +207,7 @@ function KpiCard({
             </span>
             {state.noActivity ? <span className="text-xs text-muted-foreground">No activity in this period</span> : null}
             <ComparisonLine info={state.comparison} unit={definition.unit} code={definition.code} platformName={platformName} history={history} />
+            {extra}
             {primary && points.length >= 2 ? (
               <span className="mt-auto pt-1">
                 <Sparkline points={series?.points ?? []} height={28} />
@@ -377,6 +387,7 @@ type GridCard =
       series: MetricSeries | undefined;
       state: CardState;
       history?: { line: string; full: string } | null;
+      extra?: ReactNode;
     }
   | { type: "unsupported"; code: string; name: string; reason: string; label?: string; anchor?: string };
 
@@ -395,6 +406,7 @@ export function KpiGrid({
   panelId,
   platformName,
   onSelect,
+  primaryFirstRow = true,
 }: {
   cards: GridCard[];
   groups?: { label: string; codes: string[] }[];
@@ -402,6 +414,8 @@ export function KpiGrid({
   panelId: string;
   platformName: string;
   onSelect: (code: string) => void;
+  /** Whether the first row is the larger one with trends (false when another row above is the main one). */
+  primaryFirstRow?: boolean;
 }) {
   const headingPrefix = useId();
   const render = (card: GridCard, isPrimary: boolean) =>
@@ -413,6 +427,7 @@ export function KpiGrid({
         series={card.series}
         state={card.state}
         history={card.history}
+        extra={card.extra}
         selected={card.definition.code === selectedCode}
         primary={isPrimary}
         panelId={panelId}
@@ -443,9 +458,9 @@ export function KpiGrid({
               <div
                 role="tablist"
                 aria-labelledby={headingId}
-                className={cn("grid gap-3 xl:grid-cols-4", index === 0 ? "grid-cols-1 min-[420px]:grid-cols-2" : "grid-cols-2")}
+                className={cn("grid gap-3 xl:grid-cols-4", index === 0 && primaryFirstRow ? "grid-cols-1 min-[420px]:grid-cols-2" : "grid-cols-2")}
               >
-                {row.cards.map((c) => render(c, index === 0))}
+                {row.cards.map((c) => render(c, index === 0 && primaryFirstRow))}
               </div>
             </div>
           );

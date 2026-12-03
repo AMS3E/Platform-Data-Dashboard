@@ -546,6 +546,8 @@ export interface ContentItem {
   externalContentId: string;
   contentType: ContentType;
   title: string | null;
+  /** The platform's text for the item (a TikTok caption); null when none. Can equal the title. */
+  description: string | null;
   permalink: string | null;
   thumbnailUrl: string | null;
   publishedAt: string | null;

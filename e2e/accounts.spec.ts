@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { registerAndSignIn } from "./support/auth";
 
 /**
  * Accounts page: overview counts, platform tiles, the grouped view (collapsible platform sections) and the table view,
@@ -12,22 +13,6 @@ test.describe.configure({ mode: "serial" });
 
 const CHANNEL = process.env.E2E_YOUTUBE_CHANNEL ?? "@e2e-test-channel";
 const PAGE_NAME = "E2E Coffee House";
-
-async function registerAndSignIn(page: Page) {
-  const email = `e2e-accounts-${Date.now()}@example.com`;
-  const password = "e2e correct horse battery";
-  await page.goto("/register");
-  await page.getByLabel("Name").fill("E2E Accounts User");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/login\?registered=1/);
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Password").filter({ visible: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/overview/);
-}
 
 /**
  * Light and dark at desktop, tablet and phone widths (only with E2E_SCREENSHOT_DIR). The theme is switched on the
@@ -53,7 +38,7 @@ async function screenshots(page: Page, name: string, ready: () => Promise<void>,
 
 test("accounts: counts, grouped and table views, URL filters, sorting, bulk sync, details drawer, remove dialog", async ({ page }) => {
   test.setTimeout(240_000);
-  await registerAndSignIn(page);
+  await registerAndSignIn(page, { name: "E2E Accounts User", emailPrefix: "e2e-accounts" });
 
   // An empty dashboard says what to do first.
   await page.goto("/accounts");

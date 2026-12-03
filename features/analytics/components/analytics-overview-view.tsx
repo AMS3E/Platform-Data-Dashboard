@@ -9,6 +9,7 @@ import type { Account } from "@/lib/api-types";
 import { countAccounts, PLATFORMS } from "@/lib/platforms";
 import { useGetAccountsQuery } from "@/features/accounts/api/accounts-api";
 import { useGetMetricDefinitionsQuery, useGetOverviewQuery } from "../api/analytics-api";
+import { awaiting } from "@/lib/query-state";
 import { useDateFilters } from "../use-date-filters";
 import { DateRangeFilter } from "@/features/filters/components/date-range-filter";
 import { PlatformAccountsTable } from "./platform-accounts-table";
@@ -77,7 +78,7 @@ export function AnalyticsOverviewView() {
                     {meta.name} analytics →
                   </Link>
                 </div>
-                <PlatformAccountsTable platform={meta.code} accounts={list} kpis={kpis} definitions={definitionMap} />
+                <PlatformAccountsTable platform={meta.code} accounts={list} kpis={kpis} definitions={definitionMap} updating={awaiting(overview)} />
               </section>
             );
           })}

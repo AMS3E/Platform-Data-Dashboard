@@ -16,6 +16,11 @@ export interface ContentColumn {
   authorizedOnly?: boolean;
   /** Why a value can be missing for a signed-in account. */
   missingReason?: string;
+  /**
+   * A value calculated by the dashboard as the sum of these metrics of the same item, shown only when every one of
+   * them is recorded (TikTok engagement: likes + comments + shares). {@code code} then names the column only.
+   */
+  sumOf?: string[];
 }
 
 /** Content metrics shown per platform (catalogue codes; values are the latest snapshot the platform reported). */
@@ -32,10 +37,17 @@ export const CONTENT_COLUMNS: Record<PlatformCode, ContentColumn[]> = {
     { code: "facebook.post.shares", label: "Shares" },
   ],
   TIKTOK: [
-    { code: "tiktok.video.views", label: "Views" },
-    { code: "tiktok.video.likes", label: "Likes" },
-    { code: "tiktok.video.comments", label: "Comments" },
-    { code: "tiktok.video.shares", label: "Shares" },
+    { code: "tiktok.video.views", label: "Views", description: "Lifetime views of the video." },
+    { code: "tiktok.video.likes", label: "Likes", description: "Lifetime likes of the video." },
+    { code: "tiktok.video.comments", label: "Comments", description: "Lifetime comments on the video." },
+    { code: "tiktok.video.shares", label: "Shares", description: "Lifetime shares of the video." },
+    {
+      code: "tiktok.video.engagement",
+      label: "Engagement",
+      description: "Likes + comments + shares of the video, added up by the dashboard from TikTok's counts.",
+      sumOf: ["tiktok.video.likes", "tiktok.video.comments", "tiktok.video.shares"],
+      missingReason: "Needs TikTok's like, comment and share counts of the video.",
+    },
   ],
   GOOGLE_ANALYTICS: [
     { code: "ga4.page.views", label: "Views (28 days)" },

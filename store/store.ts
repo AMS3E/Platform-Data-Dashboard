@@ -1,11 +1,13 @@
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { authReducer } from "@/features/auth/auth-slice";
 import { dateRangeReducer } from "@/features/filters/date-range-slice";
+import { reportingDayReducer } from "@/features/filters/reporting-day-slice";
 import { baseApi } from "./base-api";
 
 const rootReducer = combineReducers({
   auth: authReducer,
   dateRange: dateRangeReducer,
+  reportingDay: reportingDayReducer,
   [baseApi.reducerPath]: baseApi.reducer,
 });
 

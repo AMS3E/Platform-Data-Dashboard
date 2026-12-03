@@ -204,3 +204,27 @@ test("Facebook Viewers (unique per day) show the newest day of the period, never
   });
   expect(weekly).toEqual({ kind: "per-day", day: "2026-11-15", value: 702 });
 });
+
+test("a new range keeps loading until its period value arrives, even when its daily series came first", () => {
+  // The daily series of a new range usually arrives before the period totals (YouTube's are read live): the card waits
+  // instead of saying "no data" (or showing the previous range's value, as it did before 2026-12-01).
+  const views = definition("youtube.views");
+  expect(cardState({ ...base, loading: true, definition: views, capability: capability(), comparison: undefined, series: series([["2026-11-13", 900]]), range: last7 }))
+    .toEqual({ kind: "loading" });
+  // A recorded count can be read from the series meanwhile.
+  const subscribers = definition("youtube.channel.subscribers", "LAST");
+  expect(cardState({ ...base, loading: true, definition: subscribers, capability: capability({ latestDate: "2026-11-16" }), comparison: undefined, series: series([["2026-11-16", 23900]]), range: last7 }))
+    .toMatchObject({ kind: "value", value: 23900 });
+});
+
+test("an account that stopped sending data: later periods are empty, not pending", () => {
+  // AMS Sports (Google Analytics 4): nothing since Jun 19, 2026. Last 7 days in November is not "pending".
+  const sessions = definition("ga4.sessions");
+  const stoppedCapability = capability({ firstDate: "2026-05-22", latestDate: "2026-06-19" });
+  const november = { from: "2026-11-23", to: "2026-11-29" };
+  expect(cardState({ ...base, stopped: true, definition: sessions, capability: stoppedCapability, comparison: comparison(null, november.from, november.to), series: undefined, range: november }))
+    .toEqual({ kind: "no-data", reason: "No data since Jun 19, 2026." });
+  // An account still sending data waits for the platform as before.
+  expect(cardState({ ...base, definition: sessions, capability: stoppedCapability, comparison: comparison(null, november.from, november.to), series: undefined, range: november }))
+    .toMatchObject({ kind: "pending", latestDay: "2026-06-19" });
+});

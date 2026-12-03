@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { missingValueReason } from "@/features/analytics/comparison";
 import { ChangeIndicator } from "@/features/analytics/components/change-indicator";
 import type { Account, Comparison, Integration, MetricDefinition, MetricSeries, PlatformCode } from "@/lib/api-types";
-import { formatCompact, formatMetricValue } from "@/lib/format";
+import { formatCalendarDate, formatCompact, formatMetricValue } from "@/lib/format";
 import { platformByCode } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 import { PLATFORM_CARDS } from "../card-config";
@@ -71,6 +71,7 @@ export function PlatformSummaryCard({
   definitions,
   series,
   loading,
+  through,
 }: {
   platform: PlatformCode;
   integration: Integration | undefined;
@@ -81,6 +82,8 @@ export function PlatformSummaryCard({
   definitions: Map<string, MetricDefinition>;
   series: MetricSeries | undefined;
   loading: boolean;
+  /** Values read up to a later day than the page's range (TikTok's newest saved day, decision #93). */
+  through?: string;
 }) {
   const meta = platformByCode(platform);
   const config = PLATFORM_CARDS[platform];
@@ -162,7 +165,14 @@ export function PlatformSummaryCard({
       ) : (
         <>
           <div>
-            <p className="mb-1.5 text-xs text-muted-foreground">{config.main.label}</p>
+            <p className="mb-1.5 text-xs text-muted-foreground">
+              {config.main.label}
+              {through ? (
+                <span title={`${meta.name} reports current totals only; its newest saved day is shown.`}>
+                  {" "}· through {formatCalendarDate(through)}
+                </span>
+              ) : null}
+            </p>
             <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
               <MetricValue comparison={main} account={account} definition={definitions.get(config.main.code)} size="main" />
               <ChangeIndicator comparison={main} />

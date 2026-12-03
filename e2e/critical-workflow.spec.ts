@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { AUTH_NAVIGATION_TIMEOUT, registerAndSignIn } from "./support/auth";
 import { RANGE_PRESETS, daysBetweenInclusive, lastCompleteDay, resolveRange } from "../lib/date-range";
 
 /**
@@ -20,6 +21,9 @@ test("unauthenticated visitors are sent to sign in", async ({ page }) => {
 });
 
 test("register → sign in → add a public YouTube channel → sync → sync history", async ({ page }) => {
+  // Three queued jobs (first sync, Sync now, Refresh statistics), each waiting up to one 10-second worker poll, and
+  // with the whole suite running, behind the sync jobs other specs queued (Facebook, TikTok, GA4 properties).
+  test.setTimeout(180_000);
   const email = `e2e-${Date.now()}@example.com`;
   const password = "e2e correct horse battery";
 
@@ -29,7 +33,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/login\?registered=1/);
+  await expect(page).toHaveURL(/\/login\?registered=1/, { timeout: AUTH_NAVIGATION_TIMEOUT });
 
   // Cache Components keeps visited pages mounted but hidden (React Activity), so the register form is still in
   // the DOM: it must not keep the submitted password, and the sign-in fields are targeted by visibility.
@@ -41,7 +45,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   await page.getByLabel("Email").filter({ visible: true }).fill(email);
   await page.getByLabel("Password").filter({ visible: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/overview/);
+  await expect(page).toHaveURL(/\/overview/, { timeout: AUTH_NAVIGATION_TIMEOUT });
 
   // A full page reload restores the session from the HttpOnly refresh cookie instead of signing out.
   await page.reload();
@@ -81,7 +85,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   // it has no daily-analytics line; the backend tests cover that one.
   await expect(page.getByText("Channel statistics", { exact: true })).toBeVisible();
   await expect(page.getByText("Daily analytics", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Sync status: Synced/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Sync status: Synced/ })).toBeVisible({ timeout: 60_000 });
   // Channel and video statistics are separate pipelines, each with its own retrieval time.
   await expect(page.getByText("Video statistics", { exact: true })).toBeVisible();
   await expect(page.getByText(/Latest statistics retrieved/)).toHaveCount(2);
@@ -90,12 +94,13 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   await expect(page.getByRole("button", { name: /^Sync status: (Syncing|Synced)/ })).toBeVisible();
   // The result of Sync now.
   const result = page.getByRole("status").filter({ hasText: "Sync finished" });
-  await expect(result).toContainText("Channel statistics retrieved", { timeout: 30_000 });
+  await expect(result).toContainText("Channel statistics retrieved", { timeout: 60_000 });
   await expect(result).toContainText("Video statistics retrieved");
   // Refresh statistics: the channel and its videos again, without the daily analytics.
   await page.getByRole("button", { name: "Refresh statistics" }).click();
   await expect(page.getByRole("button", { name: /^Sync status: (Syncing|Synced)/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Sync status: Synced/ })).toBeVisible();
+  // The worker checks the queue every 10 seconds, so the refresh can wait that long before it runs.
+  await expect(page.getByRole("button", { name: /^Sync status: Synced/ })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("link", { name: /Open on YouTube/ })).toHaveAttribute("href", /youtube\.com\/channel\/UC/);
   // Cards in the recommended rows. This public channel has no analytics, so the Performance and Engagement rows are
   // empty and left out; its counts are in Audience and Content.
@@ -118,19 +123,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
 
 test("redesigned dashboard: overview, period, search, theme, audience and report export", async ({ page }) => {
   test.setTimeout(150_000);
-  const email = `e2e-${Date.now()}-b@example.com`;
-  const password = "e2e correct horse battery";
-  await page.goto("/register");
-  await page.getByLabel("Name").fill("E2E Redesign");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/login\?registered=1/);
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Password").filter({ visible: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/overview/);
+  await registerAndSignIn(page, { name: "E2E Redesign", emailPrefix: "e2e-redesign" });
 
   // Dark is the default theme.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

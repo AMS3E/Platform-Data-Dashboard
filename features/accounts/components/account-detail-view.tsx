@@ -20,6 +20,8 @@ import { errorMessage } from "@/lib/problem";
 import { useReconnectMutation } from "@/features/integrations/api/integrations-api";
 import { useGetMetricDefinitionsQuery } from "@/features/analytics/api/analytics-api";
 import { AnalyticsWorkspace } from "@/features/analytics/components/channel/analytics-workspace";
+import { SnapshotRangeNote, newestSavedDay, providesCurrentTotalsOnly } from "@/features/analytics/components/channel/current-totals";
+import { useSnapshotReportingDay } from "@/features/analytics/use-snapshot-reporting-day";
 import { ContentPerformanceTable } from "@/features/analytics/components/content-performance-table";
 import { DateRangeFilter } from "@/features/filters/components/date-range-filter";
 import { useDateFilters } from "@/features/analytics/use-date-filters";
@@ -63,6 +65,8 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
   const platform = detail.data?.account.platform;
   const definitions = useGetMetricDefinitionsQuery(platform, { skip: !platform });
   const filters = useDateFilters();
+  // TikTok (current totals only): the date presets end on the account's newest saved day while this page is shown.
+  useSnapshotReportingDay(detail.data);
   const [reconnect, reconnectState] = useReconnectMutation();
   const [removeOpen, setRemoveOpen] = useState(false);
   const [message, setMessage] = useState<{ variant: AlertVariant; text: string } | null>(null);
@@ -71,6 +75,7 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
   if (detail.isError || !detail.data) return <ErrorState error={detail.error} onRetry={detail.refetch} />;
 
   const { account, connection, capabilities, dataPolicy } = detail.data;
+  const snapshot = providesCurrentTotalsOnly(dataPolicy);
   const definitionByCode = new Map((definitions.data?.items ?? []).map((d) => [d.code, d]));
 
 
@@ -235,7 +240,13 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
       </div>
 
       <div className="mb-6 flex flex-col gap-6">
-        <DateRangeFilter filters={filters} showCompare={false} accountIds={[accountId]} />
+        <DateRangeFilter
+          filters={filters}
+          showCompare={false}
+          accountIds={[accountId]}
+          // TikTok returns current totals only: its own note instead of the one about daily reports and their delays.
+          note={snapshot ? <SnapshotRangeNote account={account} capabilities={capabilities} filters={filters} /> : undefined}
+        />
       </div>
 
       <section aria-labelledby="metrics-heading" className="mb-8">
@@ -247,6 +258,7 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
           definitions={definitions.data?.items ?? []}
           capabilities={capabilities}
           derivedAllowed={dataPolicy.derivedMetricsAllowed}
+          currentTotalsOnly={snapshot}
           syncState={detail.data.syncStatus?.state ?? null}
         />
       </section>
@@ -255,7 +267,13 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
         <h2 id="content-heading" className="mb-3 text-sm font-semibold">
           Content performance
         </h2>
-        <ContentPerformanceTable scope={{ accountId: account.id }} range={filters.range} accounts={[account]} />
+        <ContentPerformanceTable
+          scope={{ accountId: account.id }}
+          range={filters.range}
+          accounts={[account]}
+          publishedIn={snapshot ? { timeZone: account.reportingTimezone } : undefined}
+          snapshotThrough={snapshot ? (newestSavedDay(capabilities) ?? undefined) : undefined}
+        />
       </section>
 
       <p className="mt-6 text-sm">

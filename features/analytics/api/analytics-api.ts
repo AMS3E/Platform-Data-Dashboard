@@ -51,6 +51,11 @@ export interface ContentQuery {
   sort?: ContentSort;
   page?: number;
   size?: number;
+  /** Platforms that report current totals only (TikTok) read their newest values up to this day (decision #93). */
+  snapshotThrough?: string;
+  /** Only content published from this instant (inclusive) and before publishedBefore (exclusive). */
+  publishedFrom?: string;
+  publishedBefore?: string;
 }
 
 export const analyticsApi = baseApi.injectEndpoints({
@@ -77,9 +82,22 @@ export const analyticsApi = baseApi.injectEndpoints({
       providesTags: ["Analytics"],
     }),
     getContent: build.query<PageResponse<ContentItem>, ContentQuery>({
-      query: ({ from, to, platform, accountIds, contentType, q, sort, page, size }) => ({
+      query: ({ from, to, platform, accountIds, contentType, q, sort, page, size, snapshotThrough, publishedFrom, publishedBefore }) => ({
         url: "/analytics/content",
-        params: queryParams({ from, to, platform, accountIds, contentType, q: q || undefined, sort, page, size: size ?? 20 }),
+        params: queryParams({
+          from,
+          to,
+          platform,
+          accountIds,
+          contentType,
+          q: q || undefined,
+          sort,
+          page,
+          size: size ?? 20,
+          snapshotThrough,
+          publishedFrom,
+          publishedBefore,
+        }),
       }),
       providesTags: ["Content"],
     }),

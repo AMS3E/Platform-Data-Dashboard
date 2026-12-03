@@ -31,11 +31,11 @@ export const KPI_GROUPS: Partial<Record<PlatformCode, { label: string; codes: st
       codes: ["facebook.post_engagements", "facebook.reactions", "facebook.cta_clicks", "facebook.video_view_time"],
     },
   ],
-  // TikTok Display API: current totals only. Views and likes gained per day are measured by the dashboard between
-  // syncs (from the first sync); the totals are TikTok's own current values.
+  // TikTok Display API: current totals only, saved by the dashboard once a day (each card is the total at the end of
+  // the period). Views and likes gained per day are measured between saved days and can be added in Customize.
   TIKTOK: [
-    { label: "Growth", codes: ["tiktok.followers", "tiktok.video_views", "tiktok.likes", "tiktok.total_video_views"] },
-    { label: "Account totals", codes: ["tiktok.total_likes", "tiktok.public_videos", "tiktok.following"] },
+    { label: "Performance", codes: ["tiktok.followers", "tiktok.total_video_views", "tiktok.total_engagements", "tiktok.total_likes"] },
+    { label: "Content", codes: ["tiktok.public_videos", "tiktok.following"] },
   ],
 };
 
@@ -70,7 +70,9 @@ export const CARD_LABELS: Record<string, string> = {
   "facebook.cta_clicks": "Action button clicks",
   "tiktok.video_views": "Views gained",
   "tiktok.likes": "Likes gained",
-  "tiktok.total_video_views": "Views (public videos)",
+  "tiktok.total_video_views": "Video views",
+  "tiktok.total_engagements": "Engagement",
+  "tiktok.public_videos": "Total videos",
 };
 
 /** Columns of the period table per platform (falls back to the overview's daily metrics). */
@@ -99,8 +101,17 @@ export const TABLE_METRICS: Partial<Record<PlatformCode, string[]>> = {
     "facebook.cta_clicks",
     "facebook.video_view_time",
   ],
-  // The changes the dashboard measured each day (TikTok has no daily values of its own).
-  TIKTOK: ["tiktok.video_views", "tiktok.likes"],
+  // The totals saved each day, then the changes the dashboard measured between saved days (TikTok has no daily values
+  // of its own).
+  TIKTOK: [
+    "tiktok.followers",
+    "tiktok.total_video_views",
+    "tiktok.total_engagements",
+    "tiktok.total_likes",
+    "tiktok.public_videos",
+    "tiktok.video_views",
+    "tiktok.likes",
+  ],
 };
 
 /** Metrics people expect that a platform does not report per account, with the reason (shown as a card). */

@@ -12,7 +12,7 @@ import { DateRangeFilter } from "@/features/filters/components/date-range-filter
 import { useDateFilters } from "@/features/analytics/use-date-filters";
 import { useGetIntegrationsQuery } from "@/features/integrations/api/integrations-api";
 import type { Account, PlatformCode } from "@/lib/api-types";
-import { PLATFORMS } from "@/lib/platforms";
+import { PLATFORMS, platformByCode } from "@/lib/platforms";
 import { useAppSelector } from "@/store/hooks";
 import { cardMetricCodes, PLATFORM_CARDS } from "../card-config";
 import { AccountStatusTable } from "./account-status-table";
@@ -53,25 +53,50 @@ export function OverviewView() {
     () => new Map((definitionsQuery.data?.items ?? []).map((d) => [d.code, d])),
     [definitionsQuery.data],
   );
+  // Platforms that report current totals only (TikTok) are read up to their newest saved day while the range runs up
+  // to now (decision #93); the other platforms up to the newest day they have all completed.
+  const current = selected.filter((a) => platformByCode(a.platform).currentTotalsOnly);
+  const others = selected.filter((a) => !platformByCode(a.platform).currentTotalsOnly);
+  const currentTo = filters.snapshotThrough ?? range.to;
   const comparisons = useGetComparisonsQuery(
     {
       from: range.from,
       to: range.to,
       compare,
-      metrics: [...new Set(selected.flatMap((a) => cardMetricCodes(a.platform)))],
-      accountIds: selected.map((a) => a.id),
+      metrics: [...new Set(others.flatMap((a) => cardMetricCodes(a.platform)))],
+      accountIds: others.map((a) => a.id),
     },
-    { skip: selected.length === 0 },
+    { skip: others.length === 0 },
+  );
+  const currentComparisons = useGetComparisonsQuery(
+    {
+      from: range.from,
+      to: currentTo,
+      compare,
+      metrics: [...new Set(current.flatMap((a) => cardMetricCodes(a.platform)))],
+      accountIds: current.map((a) => a.id),
+    },
+    { skip: current.length === 0 },
   );
   const trends = useGetTrendsQuery(
     {
       from: range.from,
       to: range.to,
-      metrics: [...new Set(selected.map((a) => PLATFORM_CARDS[a.platform].main.code))],
-      accountIds: selected.map((a) => a.id),
+      metrics: [...new Set(others.map((a) => PLATFORM_CARDS[a.platform].main.code))],
+      accountIds: others.map((a) => a.id),
       granularity: filters.granularity,
     },
-    { skip: selected.length === 0 },
+    { skip: others.length === 0 },
+  );
+  const currentTrends = useGetTrendsQuery(
+    {
+      from: range.from,
+      to: currentTo,
+      metrics: [...new Set(current.map((a) => PLATFORM_CARDS[a.platform].main.code))],
+      accountIds: current.map((a) => a.id),
+      granularity: filters.granularity,
+    },
+    { skip: current.length === 0 },
   );
 
   const firstName = user?.displayName?.split(" ")[0];
@@ -94,8 +119,15 @@ export function OverviewView() {
       <DateRangeFilter filters={filters} />
 
       {accountsQuery.isError ? <ErrorState error={accountsQuery.error} onRetry={accountsQuery.refetch} /> : null}
-      {comparisons.isError ? (
-        <ErrorState title="Some figures could not be loaded" error={comparisons.error} onRetry={comparisons.refetch} />
+      {comparisons.isError || currentComparisons.isError ? (
+        <ErrorState
+          title="Some figures could not be loaded"
+          error={comparisons.error ?? currentComparisons.error}
+          onRetry={() => {
+            comparisons.refetch();
+            currentComparisons.refetch();
+          }}
+        />
       ) : null}
 
       <section aria-label="Platforms" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -103,6 +135,9 @@ export function OverviewView() {
           ? PLATFORMS.map((p) => <PlatformSummaryCardSkeleton key={p.code} />)
           : PLATFORMS.map((p) => {
               const account = selected.find((a) => a.platform === p.code);
+              const snapshot = !!p.currentTotalsOnly;
+              const cardComparisons = snapshot ? currentComparisons : comparisons;
+              const cardTrends = snapshot ? currentTrends : trends;
               return (
                 <PlatformSummaryCard
                   key={p.code}
@@ -111,12 +146,13 @@ export function OverviewView() {
                   accounts={byPlatform.get(p.code) ?? []}
                   account={account}
                   onSelectAccount={(id) => setChosen((c) => ({ ...c, [p.code]: id }))}
-                  comparisons={(comparisons.data?.items ?? []).filter((c) => account && c.accountId === account.id)}
+                  comparisons={(cardComparisons.currentData?.items ?? []).filter((c) => account && c.accountId === account.id)}
                   definitions={definitions}
-                  series={trends.data?.series.find(
+                  series={cardTrends.currentData?.series.find(
                     (s) => account && s.accountId === account.id && s.metricCode === PLATFORM_CARDS[p.code].main.code,
                   )}
-                  loading={!!account && (comparisons.isLoading || comparisons.isFetching)}
+                  loading={!!account && (cardComparisons.isLoading || cardComparisons.isFetching)}
+                  through={snapshot && currentTo !== range.to ? currentTo : undefined}
                 />
               );
             })}
@@ -143,7 +179,7 @@ export function OverviewView() {
             </div>
             <PlatformDistribution accounts={accounts} range={range} compare={compare} />
           </div>
-          <TopContent accounts={accounts} range={range} />
+          <TopContent accounts={accounts} range={range} snapshotThrough={filters.snapshotThrough} />
           <div className="grid gap-3 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
               <AccountStatusTable accounts={accounts} />

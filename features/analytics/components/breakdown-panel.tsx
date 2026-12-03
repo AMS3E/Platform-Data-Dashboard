@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { BlockSkeleton, EmptyState, ErrorState } from "@/components/ui/states";
 import { formatCompact, formatMetricValue } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export interface BreakdownRow {
   key: string;
@@ -26,6 +27,8 @@ export function BreakdownPanel({
   unavailable,
   limit = 8,
   footnote,
+  emptyDescription = "Values appear after the next successful sync.",
+  wrapLabels = false,
 }: {
   title: string;
   description?: ReactNode;
@@ -39,6 +42,10 @@ export function BreakdownPanel({
   unavailable?: string | null;
   limit?: number;
   footnote?: ReactNode;
+  /** Shown when there are no rows (stored breakdowns: values appear after the next sync). */
+  emptyDescription?: ReactNode;
+  /** Long names (page titles) take up to two lines instead of one shortened line. */
+  wrapLabels?: boolean;
 }) {
   const sorted = [...rows].sort((a, b) => b.value - a.value).slice(0, limit);
   const max = Math.max(...sorted.map((r) => r.value), 0);
@@ -54,12 +61,18 @@ export function BreakdownPanel({
       ) : loading ? (
         <BlockSkeleton className="h-40" />
       ) : sorted.length === 0 ? (
-        <EmptyState compact title="No data for this period" description="Values appear after the next successful sync." />
+        <EmptyState compact title="No data for this period" description={emptyDescription} />
       ) : (
-        <table className="w-full text-[13px]">
+        <table className="w-full table-fixed text-[13px]">
           <caption className="sr-only">
             {title}: {metricLabel}
           </caption>
+          {/* Fixed layout: the item column takes the rest, so long names are shortened instead of widening the card. */}
+          <colgroup>
+            <col />
+            <col className="w-20" />
+            {unit === "COUNT" ? <col className="w-14" /> : null}
+          </colgroup>
           <thead className="sr-only">
             <tr>
               <th scope="col">Item</th>
@@ -77,7 +90,11 @@ export function BreakdownPanel({
                       style={{ width: `${max > 0 ? Math.max((row.value / max) * 100, 1.5) : 0}%` }}
                       aria-hidden="true"
                     />
-                    <span className="relative block truncate px-2 py-1 text-foreground" title={row.label}>
+                    <span
+                      // Margins, not padding, around two clamped lines: padding would show the start of a third line.
+                      className={cn("relative text-foreground", wrapLabels ? "mx-2 my-1 line-clamp-2 break-words" : "block truncate px-2 py-1")}
+                      title={row.label}
+                    >
                       {row.label}
                     </span>
                   </div>

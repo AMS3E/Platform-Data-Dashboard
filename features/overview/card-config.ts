@@ -36,11 +36,12 @@ export const PLATFORM_CARDS: Record<PlatformCode, PlatformCardConfig> = {
   },
   TIKTOK: {
     main: { code: "tiktok.followers", label: "Followers" },
-    // TikTok's Display API has current totals only: daily views and likes are measured by the dashboard between syncs.
+    // TikTok's Display API gives current totals only; the card shows them as of TikTok's newest saved day (decision
+    // #93). Video views and engagement are added up by the dashboard from the per-video counts.
     secondary: [
-      { code: "tiktok.video_views", label: "Video views", note: "Measured between syncs" },
-      { code: "tiktok.likes", label: "Likes", note: "Measured between syncs" },
-      { code: "tiktok.public_videos", label: "Public videos" },
+      { code: "tiktok.total_video_views", label: "Video views" },
+      { code: "tiktok.total_engagements", label: "Engagement" },
+      { code: "tiktok.public_videos", label: "Total videos" },
     ],
     href: "/analytics/tiktok",
   },

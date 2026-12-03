@@ -33,7 +33,7 @@ export type CardState =
   /** The platform does not provide this metric for this account. */
   | { kind: "unsupported"; reason: string | null }
   /** A count (subscribers, lifetime views) that was not recorded in this period: tracking started later. */
-  | { kind: "not-recorded" }
+  | { kind: "not-recorded"; since: string | null }
   /**
    * A unique count the platform gives per day only (Facebook Viewers): days cannot be added into a period total, so
    * the newest day of the period is shown with that day (day null: no day value at the selected granularity).
@@ -91,6 +91,7 @@ export function cardState({
   latestValue,
   syncing,
   loading,
+  stopped = false,
 }: {
   definition: MetricDefinition;
   capability: MetricCapability | undefined;
@@ -103,17 +104,21 @@ export function cardState({
   /** A sync of this account is running. */
   syncing: boolean;
   loading: boolean;
+  /** The account sent nothing in 90 days (a Google Analytics property no longer tracked): later days are not pending. */
+  stopped?: boolean;
 }): CardState {
   if (capability?.state === "PERMISSION_REQUIRED") return { kind: "permission", reason: capability.reason };
   if (capability?.state === "UNSUPPORTED") return { kind: "unsupported", reason: capability.reason };
-  if (loading && !comparison && !series) return { kind: "loading" };
   const daily = isDailyMetric(definition);
   const latest = capability?.latestDate ?? null;
   // The backend's period value comes first. Only recorded counts (subscribers) or a one-day period may fall back to
   // the series: an average of one day is not the average of a longer period.
   const singleDay = range.from === range.to;
-  const value =
-    comparison?.current.value ?? (definition.aggregation === "LAST" || singleDay ? numericPoints(series?.points).at(-1)?.value : null) ?? null;
+  const fromSeries = definition.aggregation === "LAST" || singleDay ? (numericPoints(series?.points).at(-1)?.value ?? null) : null;
+  // Still loading while the period value has not arrived and the series cannot stand in for it (the daily series
+  // usually arrives first; "no data" then would be wrong).
+  if (loading && !comparison && fromSeries === null) return { kind: "loading" };
+  const value = comparison?.current.value ?? fromSeries;
   if (value !== null) {
     const partialThrough = daily && latest && range.to > latest && range.from <= latest ? latest : null;
     const noActivity = daily && definition.aggregation === "SUM" && value === 0;
@@ -133,12 +138,18 @@ export function cardState({
       ? { kind: "syncing" }
       : { kind: "awaiting", reason: capability.reason, expectedBy: capability.expectedBy };
   }
-  if (daily && latest && range.from > latest) return { kind: "pending", latestDay: latest, latestValue };
+  if (daily && latest && range.from > latest) {
+    return stopped
+      ? { kind: "no-data", reason: `No data since ${formatCalendarDate(latest)}.` }
+      : { kind: "pending", latestDay: latest, latestValue };
+  }
   if (capability?.state === "NO_DATA") return { kind: "no-data", reason: capability.reason };
   if (daily && capability?.firstDate && range.to < capability.firstDate) {
     return { kind: "no-data", reason: `Stored history starts on ${formatCalendarDate(capability.firstDate)}.` };
   }
-  return daily ? { kind: "no-data", reason: null } : { kind: "not-recorded" };
+  // A count recorded only from a later day (TikTok, YouTube subscribers): says from when.
+  const since = capability?.firstDate && range.to < capability.firstDate ? capability.firstDate : null;
+  return daily ? { kind: "no-data", reason: null } : { kind: "not-recorded", since };
 }
 
 /** The newest day stored for a metric that is older than the period, i.e. days the platform has not published yet. */
@@ -156,6 +167,8 @@ export interface ChartRow {
   previousDate: string | null;
   previousEnd: string | null;
   provisional: boolean;
+  /** A line for the tooltip (TikTok changes: "Measured on 5 of 7 days"). */
+  detail?: string | null;
 }
 
 export function chartRows(current: SeriesPoint[], previous: SeriesPoint[] | null): ChartRow[] {

@@ -10,6 +10,7 @@ import { seriesColor, slotsFor } from "@/lib/chart-colors";
 import type { DateRange } from "@/lib/date-range";
 import { formatCompact, formatMetricValue } from "@/lib/format";
 import { platformByCode } from "@/lib/platforms";
+import { awaiting } from "@/lib/query-state";
 
 /**
  * How views are distributed across the accounts of one platform. Only Facebook and TikTok: YouTube's policy forbids
@@ -39,7 +40,7 @@ export function PlatformDistribution({ accounts, range, compare }: { accounts: A
         />
       ) : comparisons.isError ? (
         <ErrorState error={comparisons.error} onRetry={comparisons.refetch} />
-      ) : comparisons.isLoading ? (
+      ) : awaiting(comparisons) ? (
         <BlockSkeleton className="h-48" />
       ) : (
         <div className="flex flex-col gap-5">
@@ -48,7 +49,7 @@ export function PlatformDistribution({ accounts, range, compare }: { accounts: A
               .filter((a) => a.platform === d.platform)
               .map((a) => ({
                 account: a,
-                value: comparisons.data?.items.find((c) => c.accountId === a.id && c.metricCode === d.metric)?.current.value ?? null,
+                value: comparisons.currentData?.items.find((c) => c.accountId === a.id && c.metricCode === d.metric)?.current.value ?? null,
               }));
             if (rows.length === 0) return null;
             const known = rows.filter((r) => r.value !== null);

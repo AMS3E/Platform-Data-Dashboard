@@ -32,6 +32,10 @@ export function ContentView() {
   const platformAccounts = platform === "ALL" ? accounts : accounts.filter((a) => a.platform === platform);
   const account = platformAccounts.find((a) => a.id === accountId);
   const scope = account ? { accountId: account.id } : { platform: platform === "ALL" ? undefined : platform };
+  // TikTok keeps no history: its tab lists the videos published in the period, with their newest counts (as on a TikTok
+  // account's page), so a period in the past still has its own videos and values.
+  const tiktok = (account?.platform ?? platform) === "TIKTOK";
+  const tiktokZone = (account ?? platformAccounts[0])?.reportingTimezone ?? "UTC";
 
   return (
     <div className="flex flex-col gap-6">
@@ -86,6 +90,8 @@ export function ContentView() {
             range={filters.range}
             accounts={accounts}
             initialQuery={initialQuery}
+            snapshotThrough={tiktok ? filters.latestDay : filters.snapshotThrough}
+            publishedIn={tiktok ? { timeZone: tiktokZone } : undefined}
           />
         </Card>
       )}

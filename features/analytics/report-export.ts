@@ -102,7 +102,7 @@ function summaryLine({ definition, state, history }: ReportCard, platform: strin
       notes.push(`Not provided by ${platform} for this account`);
       break;
     case "not-recorded":
-      notes.push("Not recorded in this period");
+      notes.push(state.since ? `Recorded from ${formatCalendarDate(state.since)}` : "Not recorded in this period");
       break;
     case "per-day":
       line.value = state.value;
@@ -113,7 +113,7 @@ function summaryLine({ definition, state, history }: ReportCard, platform: strin
       );
       break;
     case "no-data":
-      notes.push("No data for this period");
+      notes.push(state.reason ?? "No data for this period");
       break;
     case "loading":
       notes.push("Still loading");

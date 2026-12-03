@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { registerAndSignIn } from "./support/auth";
 
 /**
  * Facebook Pages, end to end: connect a Facebook account, choose a Page, sync it and read the grouped Page analytics.
@@ -11,22 +12,6 @@ test.describe.configure({ mode: "serial" });
 
 const PAGE_NAME = "E2E Coffee House";
 
-async function registerAndSignIn(page: Page) {
-  const email = `e2e-fb-${Date.now()}@example.com`;
-  const password = "e2e correct horse battery";
-  await page.goto("/register");
-  await page.getByLabel("Name").fill("E2E Facebook User");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/login\?registered=1/);
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Password").filter({ visible: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/overview/);
-}
-
 async function screenshot(page: Page, name: string) {
   const dir = process.env.E2E_SCREENSHOT_DIR;
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
@@ -34,7 +19,7 @@ async function screenshot(page: Page, name: string) {
 
 test("connect Facebook → choose a Page → sync → grouped Page analytics, reactions and follower locations", async ({ page }) => {
   test.setTimeout(150_000);
-  await registerAndSignIn(page);
+  await registerAndSignIn(page, { name: "E2E Facebook User", emailPrefix: "e2e-fb" });
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Connected platforms" }).click();
   const card = page.getByRole("group", { name: "Facebook" });
@@ -112,7 +97,7 @@ test("connect Facebook → choose a Page → sync → grouped Page analytics, re
 
 test("a Business system user is connected with its token, and a wrong token says what to change", async ({ page }) => {
   test.setTimeout(90_000);
-  await registerAndSignIn(page);
+  await registerAndSignIn(page, { name: "E2E Facebook User", emailPrefix: "e2e-fb" });
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Connected platforms" }).click();
   const card = page.getByRole("group", { name: "Facebook" });
   await card.getByRole("button", { name: "Connect a system user" }).click();

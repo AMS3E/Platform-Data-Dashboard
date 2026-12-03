@@ -38,11 +38,14 @@ export function PlatformAccountsTable({
   accounts,
   kpis,
   definitions,
+  updating = false,
 }: {
   platform: PlatformCode;
   accounts: Account[];
   kpis: Comparison[];
   definitions: Map<string, MetricDefinition>;
+  /** A new date range is loading: the figures shown are still the previous range's. */
+  updating?: boolean;
 }) {
   const meta = platformByCode(platform);
   const metricCodes: string[] = [];
@@ -75,7 +78,7 @@ export function PlatformAccountsTable({
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody aria-busy={updating || undefined} className={updating ? "opacity-50 transition-opacity" : undefined}>
           {accounts.map((account) => {
             const values = byAccount.get(account.id);
             const href = `/analytics/${meta.slug}/${account.id}`;

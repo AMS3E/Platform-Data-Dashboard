@@ -23,6 +23,7 @@ import { errorCode, errorMessage } from "@/lib/problem";
 import { getDisplayTimeZone, platformDayWindow, timeZoneLabel, zonedFormat } from "@/lib/time-zone";
 import { useAppDispatch } from "@/store/hooks";
 import { baseApi } from "@/store/base-api";
+import { providesCurrentTotalsOnly } from "@/features/analytics/components/channel/current-totals";
 import { useGetAccountQuery, useRefreshAccountStatisticsMutation, useTriggerSyncMutation } from "../api/accounts-api";
 
 const STATES: Record<SyncState, { label: string; variant: "success" | "warning" | "destructive" | "info" | "secondary" }> = {
@@ -144,7 +145,13 @@ function pendingDayLines(days: PendingDay[], platformZone: string, lagHours: num
 }
 
 /** What a finished Sync now did, separately for current statistics and daily analytics. */
-function syncResult(status: AccountSyncStatus, platform: string, statisticsLabel: string, contentLabel: string): string[] {
+function syncResult(
+  status: AccountSyncStatus,
+  platform: string,
+  statisticsLabel: string,
+  contentLabel: string,
+  currentTotalsOnly: boolean,
+): string[] {
   const lines: string[] = [];
   const statistics = status.statistics;
   lines.push(
@@ -164,6 +171,13 @@ function syncResult(status: AccountSyncStatus, platform: string, statisticsLabel
   if (analytics) {
     if (analytics.error) {
       lines.push(`Daily analytics could not be read: ${analytics.error} It is retried automatically.`);
+    } else if (currentTotalsOnly) {
+      // TikTok returns current totals only: the daily values are changes the dashboard measures between its syncs.
+      lines.push(
+        analytics.latestStoredDate
+          ? `Daily changes measured up to ${formatCalendarDate(analytics.latestStoredDate)}.`
+          : `${platform} returns current totals only; daily changes start the day after the first sync.`,
+      );
     } else {
       const pending = pendingDays(status);
       lines.push(
@@ -501,7 +515,7 @@ export function SyncStatusBar({ account, status, linkToManage = false }: { accou
         <div role="status" className="flex items-start gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs">
           <div className="flex flex-1 flex-col gap-0.5">
             <span className="font-medium text-foreground">Sync finished</span>
-            {syncResult(status, platform, statisticsLabel, contentLabel).map((line) => (
+            {syncResult(status, platform, statisticsLabel, contentLabel, providesCurrentTotalsOnly(detail.data?.dataPolicy)).map((line) => (
               <span key={line} className="text-muted-foreground">
                 {line}
               </span>

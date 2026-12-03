@@ -5,6 +5,7 @@ import type { Account, MetricSeries } from "@/lib/api-types";
 import type { DateRange } from "@/lib/date-range";
 import { SectionHeader } from "@/components/ui/section-header";
 import { BreakdownPanel, type BreakdownRow } from "./breakdown-panel";
+import { awaiting } from "@/lib/query-state";
 
 /**
  * Totals per dimension value over the range for an additive GA4 breakdown (sessions or events of ONE property;
@@ -35,8 +36,8 @@ function Ga4Breakdown({ account, range, metric, title, metricLabel, description 
       title={title}
       description={description}
       metricLabel={metricLabel}
-      rows={totalsByDimension(query.data?.items)}
-      loading={query.isLoading}
+      rows={totalsByDimension(query.currentData?.items)}
+      loading={awaiting(query)}
       error={query.isError ? query.error : undefined}
       onRetry={query.refetch}
     />
@@ -63,7 +64,7 @@ const YOUTUBE_PANELS: { key: string; title: string; description: string; hideWhe
 function YouTubeBreakdowns({ account, range }: { account: Account; range: DateRange }) {
   const authorized = account.accessMode === "AUTHORIZED";
   const audience = useGetAudienceQuery({ accountId: account.id, from: range.from, to: range.to }, { skip: !authorized });
-  const loaded = audience.data?.available ? audience.data : null;
+  const loaded = audience.currentData?.available ? audience.currentData : null;
   return (
     <>
       {YOUTUBE_PANELS.map((panel) => {
@@ -76,15 +77,15 @@ function YouTubeBreakdowns({ account, range }: { account: Account; range: DateRa
             description={panel.description}
             metricLabel="Views"
             rows={breakdown?.rows ?? []}
-            loading={audience.isLoading}
+            loading={awaiting(audience)}
             error={audience.isError ? audience.error : undefined}
             onRetry={audience.refetch}
             limit={10}
             unavailable={
               !authorized
                 ? `${panel.title} need the channel owner's sign-in (YouTube Analytics API). Public channels only show public statistics.`
-                : audience.data && !audience.data.available
-                  ? audience.data.unavailableReason
+                : audience.currentData && !audience.currentData.available
+                  ? audience.currentData.unavailableReason
                   : loaded && !breakdown
                     ? "YouTube did not return this breakdown for this channel. It is requested again later."
                     : null
@@ -114,14 +115,14 @@ function FacebookReactions({ account, range }: { account: Account; range: DateRa
     { accountId: account.id, from: range.from, to: range.to, metrics: ["facebook.reactions_by_type"], granularity: "MONTH" },
     { skip: !authorized },
   );
-  const rows = totalsByDimension(query.data?.items).map((r) => ({ ...r, label: REACTION_LABELS[r.key] ?? r.label }));
+  const rows = totalsByDimension(query.currentData?.items).map((r) => ({ ...r, label: REACTION_LABELS[r.key] ?? r.label }));
   return (
     <BreakdownPanel
       title="Reactions by type"
       description="Reactions to the Page's posts in the period, per reaction."
       metricLabel="Reactions"
       rows={rows}
-      loading={query.isLoading}
+      loading={awaiting(query)}
       error={query.isError ? query.error : undefined}
       onRetry={query.refetch}
       limit={6}
@@ -145,7 +146,7 @@ const FACEBOOK_AUDIENCE_PANELS: { key: string; title: string; description: strin
 function FacebookAudience({ account, range }: { account: Account; range: DateRange }) {
   const authorized = account.accessMode === "AUTHORIZED";
   const audience = useGetAudienceQuery({ accountId: account.id, from: range.from, to: range.to }, { skip: !authorized });
-  const loaded = audience.data?.available ? audience.data : null;
+  const loaded = audience.currentData?.available ? audience.currentData : null;
   return (
     <>
       {FACEBOOK_AUDIENCE_PANELS.map((panel) => {
@@ -157,15 +158,15 @@ function FacebookAudience({ account, range }: { account: Account; range: DateRan
             description={panel.description}
             metricLabel="Followers"
             rows={breakdown?.rows ?? []}
-            loading={audience.isLoading}
+            loading={awaiting(audience)}
             error={audience.isError ? audience.error : undefined}
             onRetry={audience.refetch}
             limit={10}
             unavailable={
               !authorized
                 ? "Follower locations need the Page's Facebook sign-in."
-                : audience.data && !audience.data.available
-                  ? audience.data.unavailableReason
+                : audience.currentData && !audience.currentData.available
+                  ? audience.currentData.unavailableReason
                   : loaded && !breakdown
                     ? "Facebook did not return this list for this Page. Meta provides it only when enough followers are represented."
                     : null

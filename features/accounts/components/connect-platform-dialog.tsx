@@ -151,10 +151,10 @@ export function ConnectPlatformDialog({
                       {integration.configured && integration.setupIssue ? (
                         <p className="pl-12 text-xs text-warning">{integration.setupIssue}</p>
                       ) : null}
-                      {meta.code === "TIKTOK" && canConnect && connected ? (
+                      {meta.code === "TIKTOK" && canConnect ? (
                         <p className="pl-12 text-xs text-muted-foreground">
-                          TikTok signs in with the account open on tiktok.com: switch accounts there (or use a private
-                          window) before adding another one.
+                          TikTok adds the account signed in on tiktok.com, one per sign-in.
+                          {connected ? " To add another account, switch accounts there or use a private window first." : ""}
                         </p>
                       ) : null}
                       {meta.code === "YOUTUBE" && youtube?.supportsPublicAccess && youtube.publicAccessConfigured ? (

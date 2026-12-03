@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
@@ -28,12 +28,15 @@ export function DateRangeFilter({
   filters,
   showCompare = true,
   accountIds,
+  note,
   className,
 }: {
   filters: DateFilters;
   showCompare?: boolean;
   /** Accounts the page shows (the coverage note is about them); all accounts when omitted. */
   accountIds?: string[];
+  /** Replaces the general data-coverage note (TikTok: its own short note, the general one is about daily reports). */
+  note?: ReactNode;
   className?: string;
 }) {
   const { preset, range, setPreset } = filters;
@@ -146,7 +149,7 @@ export function DateRangeFilter({
         ))}
       </div>
 
-      <DataCoverageNote filters={filters} accountIds={accountIds} />
+      {note === undefined ? <DataCoverageNote filters={filters} accountIds={accountIds} /> : note}
     </section>
   );
 }

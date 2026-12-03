@@ -46,11 +46,29 @@ export interface AccountContentQuery {
   accountId: string;
   from: string;
   to: string;
+  /** Platforms that report current totals only (TikTok) read their newest values up to this day (decision #93). */
+  snapshotThrough?: string;
   contentType?: ContentType;
   q?: string;
   sort?: ContentSort;
   page?: number;
   size?: number;
+  /** Only content published from this instant (inclusive) and before publishedBefore (exclusive). */
+  publishedFrom?: string;
+  publishedBefore?: string;
+}
+
+/** The content a query selects, summed up: how many items and each metric's sum of the items' latest values. */
+export interface ContentSummary {
+  items: number;
+  asOf: string;
+  metrics: Record<string, { total: number; items: number }>;
+}
+
+/** Content per publication day (only days with items, in the account's time zone), summed up like ContentSummary. */
+export interface ContentPublished {
+  asOf: string;
+  days: { day: string; items: number; metrics: Record<string, { total: number; items: number }> }[];
 }
 
 export interface AudienceQuery {
@@ -142,9 +160,34 @@ export const accountsApi = baseApi.injectEndpoints({
       providesTags: (_r, _e, { accountId }) => [{ type: "Metrics", id: accountId }],
     }),
     getAccountContent: build.query<PageResponse<ContentItem>, AccountContentQuery>({
-      query: ({ accountId, from, to, contentType, q, sort, page, size }) => ({
+      query: ({ accountId, from, to, contentType, q, sort, page, size, snapshotThrough, publishedFrom, publishedBefore }) => ({
         url: `/accounts/${accountId}/content`,
-        params: queryParams({ from, to, contentType, q: q || undefined, sort, page, size: size ?? 20 }),
+        params: queryParams({
+          from,
+          to,
+          contentType,
+          q: q || undefined,
+          sort,
+          page,
+          size: size ?? 20,
+          snapshotThrough,
+          publishedFrom,
+          publishedBefore,
+        }),
+      }),
+      providesTags: (_r, _e, { accountId }) => [{ type: "Content", id: accountId }],
+    }),
+    getAccountContentSummary: build.query<ContentSummary, Omit<AccountContentQuery, "sort" | "page" | "size">>({
+      query: ({ accountId, from, to, contentType, q, snapshotThrough, publishedFrom, publishedBefore }) => ({
+        url: `/accounts/${accountId}/content/summary`,
+        params: queryParams({ from, to, contentType, q: q || undefined, snapshotThrough, publishedFrom, publishedBefore }),
+      }),
+      providesTags: (_r, _e, { accountId }) => [{ type: "Content", id: accountId }],
+    }),
+    getAccountPublishedContent: build.query<ContentPublished, { accountId: string; from: string; to: string; snapshotThrough?: string }>({
+      query: ({ accountId, from, to, snapshotThrough }) => ({
+        url: `/accounts/${accountId}/content/published`,
+        params: queryParams({ from, to, snapshotThrough }),
       }),
       providesTags: (_r, _e, { accountId }) => [{ type: "Content", id: accountId }],
     }),
@@ -167,5 +210,7 @@ export const {
   useSyncAllAccountsMutation,
   useGetAccountMetricsQuery,
   useGetAccountContentQuery,
+  useGetAccountContentSummaryQuery,
+  useGetAccountPublishedContentQuery,
   useGetAudienceQuery,
 } = accountsApi;

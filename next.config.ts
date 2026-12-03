@@ -21,6 +21,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    // How long the /api forwarding waits for Spring Boot (Next.js default: 30 s). A live Google Analytics report of a
+    // large property may take Google up to the backend's 2-minute read timeout (GA4_DATA_API_READ_TIMEOUT), plus up to
+    // 20 s waiting for one of the property's 5 request slots; at 30 s the browser got an error while the backend
+    // finished and cached the report moments later.
+    proxyTimeout: 150_000,
   },
   cacheComponents: true,
   partialPrefetching: true,

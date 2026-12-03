@@ -51,3 +51,19 @@ test("no note when the previous period reaches the recordings, without a first r
   expect(countHistory({ ...base, firstRecorded: null, preset: "last7", previous: { from: "2026-11-03", to: "2026-11-09" } })).toBeNull();
   expect(countHistory({ ...base, preset: "last7", previous: null })).toBeNull();
 });
+
+test("TikTok (current totals only): compared once the dashboard has saved a later day", () => {
+  // Totals saved since Nov 30; on TikTok's pages the presets end on the newest saved day.
+  const tiktok = { ...base, platformName: "TikTok", firstRecorded: "2026-11-30", reportingDay: "2026-11-30", platformZone: "UTC", snapshot: true };
+  const previous = comparisonRange(resolveRange("last7", "2026-11-30"), "PREVIOUS_PERIOD"); // Nov 17 – Nov 23
+  const note = countHistory({ ...tiktok, preset: "last7", previous });
+  expect(note?.line).toBe("Recorded since Nov 30 · compared once Dec 6 is saved");
+  expect(note?.full).toContain("TikTok gives only today's totals, so the dashboard saves them once a day, since Nov 30, 2026.");
+  expect(note?.full).toContain("The previous period has a total once the dashboard has saved TikTok's totals for Dec 6, 2026");
+});
+
+test("a comparison that moves into a later year names the year", () => {
+  const tiktok = { ...base, platformName: "TikTok", firstRecorded: "2026-11-30", reportingDay: "2026-11-30", platformZone: "UTC", snapshot: true };
+  const previous = comparisonRange(resolveRange("last2y", "2026-11-30"), "PREVIOUS_PERIOD");
+  expect(countHistory({ ...tiktok, preset: "last2y", previous })?.line).toMatch(/^Recorded since Nov 30 · compared once Nov \d+, 2028 is saved$/);
+});

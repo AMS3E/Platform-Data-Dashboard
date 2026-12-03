@@ -41,9 +41,21 @@ export interface DateFilters {
   /**
    * Where every preset ends: the newest day with released daily analytics among the signed-in accounts (YouTube on
    * Nov 18 morning in Phnom Penh: Nov 15), never after the newest complete reporting day (the platforms' yesterday in
-   * their own reporting time zones); that complete day when no account has released daily analytics.
+   * their own reporting time zones); that complete day when no account has released daily analytics. On the page of
+   * an account with current totals only (TikTok): that account's newest saved day.
    */
   reportingDay: string;
+  /**
+   * When the range runs up to now (it ends on the reporting day): the newest day of platforms that report current
+   * totals only (TikTok; today, in UTC or locally, whichever is later). Lists that mix platforms send it so TikTok shows
+   * its newest saved values (decision #93). Undefined for a range in the past.
+   */
+  snapshotThrough: string | undefined;
+  /**
+   * Today, in UTC or locally, whichever is later: the newest day any platform may have saved. Lists of one platform
+   * that keeps no history (the TikTok tab of Content Performance) read their newest values up to it in every period.
+   */
+  latestDay: string;
   /** First stored day of any of the user's accounts (null while unknown or without data). */
   earliest: string | null;
   /** The user's accounts (not removed), for data-coverage notes. */
@@ -91,8 +103,17 @@ export function useDateFilters(): DateFilters {
     () => activeAccounts.filter((a) => a.accessMode === "AUTHORIZED").map((a) => a.dataAvailableThrough),
     [activeAccounts],
   );
-  const reportingDay = useMemo(() => newestReportingDay(lastComplete, released), [lastComplete, released]);
+  // While the page of an account with current totals only (TikTok) is shown, presets end on that account's newest
+  // saved day instead (decision #92, set by useSnapshotReportingDay), in the top bar and the page alike.
+  const override = useAppSelector((s) => s.reportingDay.override);
+  const reportingDay = useMemo(
+    () => override?.day ?? newestReportingDay(lastComplete, released),
+    [override, lastComplete, released],
+  );
   const range = useMemo(() => resolveRange(state.preset, reportingDay, options), [state.preset, reportingDay, options]);
+  const utcToday = useLocalToday("UTC");
+  const latestDay = [today, utcToday, range.to].sort().at(-1)!;
+  const snapshotThrough = range.to >= reportingDay ? latestDay : undefined;
 
   const setPreset = useCallback((preset: RangePreset) => dispatch(presetSelected(preset)), [dispatch]);
   const setCustomRange = useCallback((value: DateRange) => dispatch(customRangeApplied(value)), [dispatch]);
@@ -111,6 +132,8 @@ export function useDateFilters(): DateFilters {
     timezone,
     today,
     reportingDay,
+    snapshotThrough,
+    latestDay,
     earliest,
     accounts: activeAccounts,
     options,

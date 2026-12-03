@@ -6,8 +6,9 @@ import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Too
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { Granularity, MetricDefinition, MetricUnit } from "@/lib/api-types";
-import { EM_DASH, formatAxisValue, formatBucket, formatBucketTick, formatMetricValue } from "@/lib/format";
+import { EM_DASH, formatAxisValue, formatBucket, formatBucketTick, formatMetricValue, formatSignedChange } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { signedTicks } from "../../snapshot-series";
 import type { ChartRow } from "./metric-state";
 
 export type ChartType = "line" | "area" | "bar";
@@ -15,13 +16,13 @@ export type ChartType = "line" | "area" | "bar";
 function ChartTooltip({
   active,
   payload,
-  unit,
+  format,
   granularity,
   showPrevious,
 }: {
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: unknown }>;
-  unit: MetricUnit;
+  format: (value: number | null) => string;
   granularity: Granularity;
   showPrevious: boolean;
 }) {
@@ -33,13 +34,14 @@ function ChartTooltip({
       <p className="mb-1.5 text-muted-foreground">{formatBucket(row.date, row.end, granularity)}</p>
       <p className="flex items-center gap-2">
         <span className="h-0.5 w-3 rounded bg-[var(--chart-accent)]" aria-hidden="true" />
-        <span className="text-sm font-semibold text-foreground">{formatMetricValue(row.current, unit)}</span>
+        <span className="text-sm font-semibold text-foreground">{format(row.current)}</span>
         {row.provisional ? <span className="text-muted-foreground">provisional</span> : null}
       </p>
+      {row.detail ? <p className="mt-1 text-muted-foreground">{row.detail}</p> : null}
       {showPrevious && row.previousDate ? (
         <p className="mt-1 flex items-center gap-2">
           <span className="h-0.5 w-3 rounded border-t border-dashed border-[var(--chart-muted)]" aria-hidden="true" />
-          <span className="font-semibold text-foreground">{row.previous === null ? "no data" : formatMetricValue(row.previous, unit)}</span>
+          <span className="font-semibold text-foreground">{row.previous === null ? "no data" : format(row.previous)}</span>
           <span className="text-muted-foreground">{formatBucket(row.previousDate, row.previousEnd ?? row.previousDate, granularity)}</span>
         </p>
       ) : null}
@@ -53,17 +55,36 @@ export function MetricChart({
   rows,
   granularity,
   showPrevious,
+  signed = false,
+  formatValue,
+  label = definition.displayName,
 }: {
   definition: MetricDefinition;
   rows: ChartRow[];
   granularity: Granularity;
   showPrevious: boolean;
+  /** Changes (TikTok's day-to-day change of a total): bars by default, a scale that always includes zero, signed values. */
+  signed?: boolean;
+  /** Formats values on the axis and in the tooltip instead of the metric's unit (the engagement rate's two decimals). */
+  formatValue?: (value: number) => string;
+  /** What the chart shows, for screen readers (the metric's name by default). */
+  label?: string;
 }) {
   // Counts recorded over time (subscribers) read best as a line fitted to the values; flows start at zero.
   const counter = definition.aggregation === "LAST";
   const [chosen, setChosen] = useState<ChartType | null>(null);
-  const type: ChartType = chosen ?? "line";
+  const type: ChartType = chosen ?? (signed ? "bar" : "line");
+  const format = (value: number | null) =>
+    value === null
+      ? EM_DASH
+      : formatValue
+        ? formatValue(value)
+        : signed
+          ? formatSignedChange(value, definition.unit)
+          : formatMetricValue(value, definition.unit);
   const dots = rows.length <= 31;
+  const shownValues = rows.flatMap((r) => [r.current, showPrevious ? r.previous : null]).filter((v): v is number => v !== null);
+  const ticks = signed && shownValues.length > 0 ? signedTicks(shownValues, definition.unit === "COUNT" && !formatValue) : null;
   const gradientId = `grad-${definition.code.replace(/\W/g, "")}`;
 
   return (
@@ -93,7 +114,7 @@ export function MetricChart({
           ]}
         />
       </div>
-      <div className="h-72 sm:h-80" role="img" aria-label={`${definition.displayName} by ${granularity.toLowerCase()}`}>
+      <div className="h-72 sm:h-80" role="img" aria-label={`${label} by ${granularity.toLowerCase()}`}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%">
             <defs>
@@ -112,18 +133,24 @@ export function MetricChart({
               minTickGap={28}
             />
             <YAxis
-              domain={counter && type !== "bar" ? ["dataMin", "dataMax"] : [0, "auto"]}
-              tickFormatter={(v: number) => formatAxisValue(v, definition.unit)}
+              // Changes: bars always grow from zero (losses go below it).
+              domain={
+                ticks
+                  ? [ticks[0]!, ticks.at(-1)!]
+                  : counter && type !== "bar" ? ["dataMin", "dataMax"] : [0, "auto"]
+              }
+              ticks={ticks ?? undefined}
+              tickFormatter={(v: number) => (formatValue ? formatValue(v) : formatAxisValue(v, definition.unit))}
               tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
               tickLine={false}
               axisLine={false}
               width={56}
-              allowDecimals={definition.unit !== "COUNT"}
+              allowDecimals={definition.unit !== "COUNT" || !!formatValue}
             />
             <Tooltip
               cursor={type === "bar" ? { fill: "var(--muted)", opacity: 0.5 } : { stroke: "var(--muted-foreground)", strokeWidth: 1, strokeOpacity: 0.4 }}
               content={(props) => (
-                <ChartTooltip active={props.active} payload={props.payload} unit={definition.unit} granularity={granularity} showPrevious={showPrevious} />
+                <ChartTooltip active={props.active} payload={props.payload} format={format} granularity={granularity} showPrevious={showPrevious} />
               )}
             />
             {showPrevious && type === "bar" ? (
@@ -172,7 +199,7 @@ export function MetricChart({
       <ul className="sr-only">
         {rows.map((r) => (
           <li key={r.date}>
-            {formatBucket(r.date, r.end, granularity)}: {r.current === null ? EM_DASH : formatMetricValue(r.current, definition.unit)}
+            {formatBucket(r.date, r.end, granularity)}: {format(r.current)}
           </li>
         ))}
       </ul>

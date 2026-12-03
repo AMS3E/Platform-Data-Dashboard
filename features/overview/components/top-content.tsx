@@ -16,6 +16,7 @@ import type { Account, ContentItem, ContentSort, PlatformCode } from "@/lib/api-
 import type { DateRange } from "@/lib/date-range";
 import { formatCalendarDate, formatCompact, formatMetricValue } from "@/lib/format";
 import { platformByCode } from "@/lib/platforms";
+import { awaiting } from "@/lib/query-state";
 
 /** Per-item engagement shown in the list: likes (reactions on Facebook). GA4 pages have none. */
 const ENGAGEMENT_METRIC: Partial<Record<PlatformCode, { code: string; label: string }>> = {
@@ -25,7 +26,10 @@ const ENGAGEMENT_METRIC: Partial<Record<PlatformCode, { code: string; label: str
 };
 
 export function ContentThumb({ item }: { item: ContentItem }) {
-  if (item.thumbnailUrl) {
+  // Platform image links expire (TikTok covers within a day; the next video refresh renews them): an expired one shows
+  // the platform mark instead of a broken image.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (item.thumbnailUrl && failed !== item.thumbnailUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -35,6 +39,7 @@ export function ContentThumb({ item }: { item: ContentItem }) {
         height={36}
         loading="lazy"
         referrerPolicy="no-referrer"
+        onError={() => setFailed(item.thumbnailUrl)}
         className="h-9 w-16 shrink-0 rounded bg-muted object-cover ring-1 ring-border"
       />
     );
@@ -46,18 +51,18 @@ export function ContentThumb({ item }: { item: ContentItem }) {
   );
 }
 
-export function TopContent({ accounts, range }: { accounts: Account[]; range: DateRange }) {
+export function TopContent({ accounts, range, snapshotThrough }: { accounts: Account[]; range: DateRange; snapshotThrough?: string }) {
   const platforms = [...new Set(accounts.map((a) => a.platform))];
   const [platform, setPlatform] = useState<"ALL" | PlatformCode>("ALL");
   const [sort, setSort] = useState<ContentSort>("VIEWS");
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const content = useGetContentQuery(
-    { from: range.from, to: range.to, platform: platform === "ALL" ? undefined : platform, q: submitted || undefined, sort, size: 8 },
+    { from: range.from, to: range.to, platform: platform === "ALL" ? undefined : platform, q: submitted || undefined, sort, size: 8, snapshotThrough },
     { skip: accounts.length === 0 },
   );
   const names = new Map(accounts.map((a) => [a.id, a.displayName]));
-  const items = content.data?.items ?? [];
+  const items = content.currentData?.items ?? [];
 
   return (
     <Card className="flex flex-col gap-4 p-4">
@@ -115,7 +120,7 @@ export function TopContent({ accounts, range }: { accounts: Account[]; range: Da
         <EmptyState compact title="No content yet" description="Videos, posts and pages appear after your first sync." />
       ) : content.isError ? (
         <ErrorState error={content.error} onRetry={content.refetch} />
-      ) : content.isLoading ? (
+      ) : awaiting(content) ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Loading content">
           {Array.from({ length: 5 }, (_, i) => (
             <Skeleton key={i} className="h-11" />

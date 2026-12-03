@@ -18,6 +18,7 @@ import type { DateRange } from "@/lib/date-range";
 import { EM_DASH, formatAxisValue, formatBucket, formatBucketTick, formatMetricValue } from "@/lib/format";
 import { platformByCode } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
+import { awaiting } from "@/lib/query-state";
 
 interface Family {
   id: string;
@@ -123,7 +124,7 @@ export function CrossPlatformChart({ accounts, range }: { accounts: Account[]; r
 
   const byId = new Map(shown.map((a) => [a.id, a]));
   const names = new Map(shown.map((a) => [a.id, a.displayName]));
-  const series = (trends.data?.series ?? []).filter(
+  const series = (trends.currentData?.series ?? []).filter(
     (s) => s.accountId && byId.has(s.accountId) && s.metricCode === family.codes[byId.get(s.accountId)!.platform] && !s.dimensionKey,
   );
   const unit = series[0]?.unit ?? "COUNT";
@@ -206,7 +207,7 @@ export function CrossPlatformChart({ accounts, range }: { accounts: Account[]; r
         <EmptyState compact title="Nothing to show" description="No account provides this metric with the current platform filter." />
       ) : trends.isError ? (
         <ErrorState error={trends.error} onRetry={trends.refetch} />
-      ) : trends.isLoading ? (
+      ) : awaiting(trends) ? (
         <BlockSkeleton className="h-72" label="Loading chart" />
       ) : !hasValues ? (
         <EmptyState

@@ -8,12 +8,17 @@ export interface PlatformMeta {
   accountNounPlural: string;
   /** What one sign-in (connection) is called: the login that gives access to one or more accounts. */
   signInNoun: string;
+  /**
+   * The platform reports current totals only (TikTok's Display API): its history is the dashboard's daily snapshots,
+   * and its newest day is today, ahead of the dashboard-wide newest complete day (decisions #92, #93).
+   */
+  currentTotalsOnly?: boolean;
 }
 
 export const PLATFORMS: readonly PlatformMeta[] = [
   { code: "YOUTUBE", slug: "youtube", name: "YouTube", accountNoun: "channel", accountNounPlural: "channels", signInNoun: "YouTube account" },
   { code: "FACEBOOK", slug: "facebook", name: "Facebook", accountNoun: "Page", accountNounPlural: "Pages", signInNoun: "Facebook account" },
-  { code: "TIKTOK", slug: "tiktok", name: "TikTok", accountNoun: "account", accountNounPlural: "accounts", signInNoun: "TikTok account" },
+  { code: "TIKTOK", slug: "tiktok", name: "TikTok", accountNoun: "account", accountNounPlural: "accounts", signInNoun: "TikTok account", currentTotalsOnly: true },
   { code: "GOOGLE_ANALYTICS", slug: "google-analytics", name: "Google Analytics 4", accountNoun: "property", accountNounPlural: "properties", signInNoun: "Google account" },
 ] as const;
 

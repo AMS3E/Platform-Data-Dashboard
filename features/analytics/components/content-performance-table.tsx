@@ -14,9 +14,12 @@ import { useGetAccountContentQuery } from "@/features/accounts/api/accounts-api"
 import { ContentThumb } from "@/features/overview/components/top-content";
 import { accountLabel } from "@/lib/account-label";
 import type { Account, ContentItem, ContentSort, ContentType, PageResponse, PlatformCode } from "@/lib/api-types";
+import { Button } from "@/components/ui/button";
 import { formatCalendarDate, formatCompact, formatMetricValue, formatRange, humanize } from "@/lib/format";
 import { platformByCode } from "@/lib/platforms";
 import { useGetContentQuery } from "../api/analytics-api";
+import { awaiting } from "@/lib/query-state";
+import { publishedWindow } from "./channel/published-in-period";
 import {
   CONTENT_COLUMNS,
   ENGAGEMENT_COLUMN,
@@ -38,7 +41,7 @@ function Value({
   range: { from: string; to: string };
   authorized: boolean;
 }) {
-  const metric = column ? item.metrics[column.code] : undefined;
+  const metric = column ? (column.sumOf ? summed(item, column.sumOf) : item.metrics[column.code]) : undefined;
   if (!column) return <NotAvailable reason="Not provided for this kind of content." />;
   if (!metric || metric.value === null) {
     if (column.authorizedOnly && !authorized) return <NotAvailable reason={OWNER_ONLY_REASON} />;
@@ -53,8 +56,21 @@ function Value({
         ? `${full} since published · as of ${formatCalendarDate(metric.asOf)}`
         : column.kind === "day"
           ? `${full} on ${formatCalendarDate(metric.asOf)} (latest reported day)`
-          : `${full} · as of ${formatCalendarDate(metric.asOf)}`;
+          : column.sumOf
+            ? `${full} · ${column.label.toLowerCase()} added up by the dashboard · as of ${formatCalendarDate(metric.asOf)}`
+            : `${full} · as of ${formatCalendarDate(metric.asOf)}`;
   return <span title={title}>{unit === "COUNT" ? formatCompact(metric.value) : full}</span>;
+}
+
+/** The sum of the item's recorded values of {@code codes}, as of the oldest of them; nothing when one is missing. */
+function summed(item: ContentItem, codes: string[]): ContentItem["metrics"][string] | undefined {
+  const values = codes.map((code) => item.metrics[code]);
+  if (values.some((v) => !v || v.value === null)) return undefined;
+  return {
+    value: values.reduce((total, v) => total + (v!.value as number), 0),
+    asOf: values.map((v) => v!.asOf).sort()[0],
+    flags: [...new Set(values.flatMap((v) => v!.flags))],
+  };
 }
 
 interface Scope {
@@ -75,6 +91,8 @@ export function ContentPerformanceTable({
   initialQuery = "",
   pageSize = 20,
   showTypeFilter = true,
+  snapshotThrough,
+  publishedIn,
 }: {
   scope: Scope;
   range: { from: string; to: string };
@@ -82,17 +100,52 @@ export function ContentPerformanceTable({
   initialQuery?: string;
   pageSize?: number;
   showTypeFilter?: boolean;
+  /**
+   * TikTok shows its newest saved values up to this day: lists that mix platforms send filters.snapshotThrough, and a
+   * TikTok account's page sends its newest saved day for every period (TikTok keeps no older counts).
+   */
+  snapshotThrough?: string;
+  /**
+   * Current-totals platforms (TikTok): list the items published in the period by default (the days in this time
+   * zone), so each period shows its own videos; "All" lists every item.
+   */
+  publishedIn?: { timeZone: string };
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [submitted, setSubmitted] = useState(initialQuery);
   const [sort, setSort] = useState<ContentSort>("VIEWS");
   const [contentType, setContentType] = useState<ContentType | "">("");
-  const [page, setPage] = useState(0);
+  const [published, setPublished] = useState<"period" | "all">("period");
+  const inPeriod = !!publishedIn && published === "period";
+  const publishWindow = inPeriod ? publishedWindow(range, publishedIn.timeZone) : null;
+  // A page of one period may not exist in another: the page starts again whenever the listed items change.
+  const listKey = publishWindow ? `${publishWindow.publishedFrom}|${publishWindow.publishedBefore}` : "all";
+  const [paging, setPaging] = useState({ key: listKey, page: 0 });
+  const page = paging.key === listKey ? paging.page : 0;
+  const setPage = (next: number) => setPaging({ key: listKey, page: next });
 
-  const common = { from: range.from, to: range.to, q: submitted || undefined, sort, contentType: contentType || undefined, page, size: pageSize };
+  const common = {
+    from: range.from,
+    to: range.to,
+    q: submitted || undefined,
+    sort,
+    contentType: contentType || undefined,
+    page,
+    size: pageSize,
+    snapshotThrough,
+    ...(publishWindow ?? {}),
+  };
   const accountContent = useGetAccountContentQuery({ accountId: scope.accountId ?? "", ...common }, { skip: !scope.accountId });
   const allContent = useGetContentQuery({ platform: scope.platform, ...common }, { skip: !!scope.accountId });
-  const content: { data?: PageResponse<ContentItem>; isLoading: boolean; isFetching: boolean; isError: boolean; error?: unknown; refetch: () => void } =
+  const content: {
+    data?: PageResponse<ContentItem>;
+    currentData?: PageResponse<ContentItem>;
+    isLoading: boolean;
+    isFetching: boolean;
+    isError: boolean;
+    error?: unknown;
+    refetch: () => void;
+  } =
     scope.accountId ? accountContent : allContent;
 
   const platform = scope.accountId ? accounts.find((a) => a.id === scope.accountId)?.platform : scope.platform;
@@ -102,7 +155,7 @@ export function ContentPerformanceTable({
   const columns = platform ? (youtubeAnalytics ? YOUTUBE_ANALYTICS_COLUMNS : CONTENT_COLUMNS[platform]) : null;
   const names = new Map(accounts.map((a) => [a.id, accountLabel(a, accounts)]));
   const authorizedIds = new Set(accounts.filter((a) => a.accessMode === "AUTHORIZED").map((a) => a.id));
-  const items = content.data?.items ?? [];
+  const items = content.currentData?.items ?? [];
 
   return (
     <div className="flex flex-col gap-3">
@@ -162,14 +215,29 @@ export function ContentPerformanceTable({
             ))}
           </Select>
         ) : null}
-        {content.data ? (
-          <p className="ml-auto text-xs text-subtle-foreground">{content.data.page.totalElements} items</p>
+        {publishedIn ? (
+          <SegmentedControl
+            label="Published"
+            value={published}
+            onChange={setPublished}
+            options={[
+              { value: "period", label: "In this period" },
+              { value: "all", label: "All" },
+            ]}
+          />
+        ) : null}
+        {content.currentData ? (
+          <p className="ml-auto text-xs text-subtle-foreground">
+            {inPeriod
+              ? `${content.currentData.page.totalElements.toLocaleString()} published ${formatRange(range.from, range.to)}`
+              : `${content.currentData.page.totalElements.toLocaleString()} items`}
+          </p>
         ) : null}
       </div>
 
       {content.isError ? (
         <ErrorState error={content.error as never} onRetry={content.refetch} />
-      ) : content.isLoading ? (
+      ) : awaiting(content) ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Loading content">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-12" />
@@ -178,8 +246,27 @@ export function ContentPerformanceTable({
       ) : items.length === 0 ? (
         <EmptyState
           compact
-          title={submitted ? `No titles match “${submitted}”` : "No content yet"}
-          description={submitted ? "Try another word or clear the search." : "Videos, posts and pages appear after the next content sync."}
+          title={
+            submitted
+              ? `No titles match “${submitted}”`
+              : inPeriod
+                ? `Nothing published ${formatRange(range.from, range.to)}`
+                : "No content yet"
+          }
+          description={
+            submitted
+              ? "Try another word or clear the search."
+              : inPeriod
+                ? "Choose a longer period, or list every item."
+                : "Videos, posts and pages appear after the next content sync."
+          }
+          action={
+            inPeriod && !submitted ? (
+              <Button variant="secondary" size="sm" onClick={() => setPublished("all")}>
+                Show all
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <>
@@ -225,6 +312,11 @@ export function ContentPerformanceTable({
                           ) : (
                             <span className="block max-w-[26rem] truncate font-medium">{item.title || item.externalContentId}</span>
                           )}
+                          {item.description && item.description.trim() !== (item.title ?? "").trim() ? (
+                            <p className="max-w-[26rem] truncate text-xs text-muted-foreground" title={item.description}>
+                              {item.description}
+                            </p>
+                          ) : null}
                           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <PlatformLogo platform={item.platform} decorative className="h-3 w-3" />
                             <span className="truncate">
@@ -270,7 +362,7 @@ export function ContentPerformanceTable({
               </TableBody>
             </Table>
           </TableContainer>
-          <Pagination page={content.data?.page} onPageChange={setPage} />
+          <Pagination page={content.currentData?.page} onPageChange={setPage} />
         </>
       )}
     </div>
