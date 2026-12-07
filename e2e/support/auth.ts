@@ -16,12 +16,12 @@ export async function registerAndSignIn(page: Page, who: { name: string; emailPr
   await page.getByLabel("Name").fill(who.name);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
-  await page.getByLabel("Confirm password").fill(E2E_PASSWORD);
+  await page.getByLabel("Confirm password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/login\?registered=1/, { timeout: AUTH_NAVIGATION_TIMEOUT });
   // Cache Components keeps the register page mounted but hidden: the sign-in fields are targeted by visibility.
   await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Password").filter({ visible: true }).fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).filter({ visible: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/overview/, { timeout: AUTH_NAVIGATION_TIMEOUT });
   return { email };

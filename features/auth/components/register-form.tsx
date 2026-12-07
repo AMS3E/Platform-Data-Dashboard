@@ -2,43 +2,35 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
+import { Mail, UserRound } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form-controls";
-import { Input } from "@/components/ui/input";
 import { errorMessage, fieldErrors } from "@/lib/problem";
 import { useRegisterMutation } from "../api/auth-api";
-import { registerSchema, validate } from "../schemas";
+import { registerSchema } from "../schemas";
+import { useAuthForm } from "../use-auth-form";
+import { IconInput, PasswordInput, SubmitButton } from "./auth-controls";
 
 export function RegisterForm() {
   const router = useRouter();
   const [register, { isLoading, error }] = useRegisterMutation();
-  const [values, setValues] = useState({ displayName: "", email: "", password: "", confirmPassword: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { values, errors, field, check, reset } = useAuthForm({
+    displayName: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
   const serverErrors = fieldErrors(error);
-
-  function set(field: keyof typeof values) {
-    return (value: string) => setValues((v) => ({ ...v, [field]: value }));
-  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = validate(registerSchema, { ...values, email: values.email.trim() });
-    if (!result.success) {
-      setErrors(result.errors);
-      return;
-    }
-    setErrors({});
+    const data = check(event.currentTarget, registerSchema, { ...values, email: values.email.trim() });
+    if (!data) return;
     try {
-      await register({
-        email: result.data.email,
-        displayName: result.data.displayName,
-        password: result.data.password,
-      }).unwrap();
-      // Cache Components keeps visited pages mounted (hidden) for back/forward navigation:
-      // clear the submitted values so no password stays in the hidden form.
-      setValues({ displayName: "", email: "", password: "", confirmPassword: "" });
+      await register({ email: data.email, displayName: data.displayName, password: data.password }).unwrap();
+      reset();
+      // The sign-in page confirms the new account.
       router.replace("/login?registered=1");
     } catch {
       /* shown below */
@@ -46,53 +38,46 @@ export function RegisterForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-      <div aria-live="assertive">
-        {error ? <Alert variant="destructive"><AlertDescription>{errorMessage(error, "Registration failed. Please try again.")}</AlertDescription></Alert> : null}
+    <form onSubmit={onSubmit} noValidate>
+      <div aria-live="assertive" className="[&>*]:mb-5">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(error, "Registration failed. Please try again.")}</AlertDescription>
+          </Alert>
+        ) : null}
       </div>
-      <Field label="Name" error={errors.displayName ?? serverErrors.displayName}>
-        {(p) => (
-          <Input {...p} name="displayName" autoComplete="name" value={values.displayName} onChange={(e) => set("displayName")(e.target.value)} />
-        )}
-      </Field>
-      <Field label="Email" error={errors.email ?? serverErrors.email}>
-        {(p) => (
-          <Input {...p} type="email" name="email" autoComplete="email" value={values.email} onChange={(e) => set("email")(e.target.value)} />
-        )}
-      </Field>
-      <Field label="Password" hint="12 to 128 characters." error={errors.password ?? serverErrors.password}>
-        {(p) => (
-          <Input
-            {...p}
-            type="password"
-            name="password"
-            autoComplete="new-password"
-            value={values.password}
-            onChange={(e) => set("password")(e.target.value)}
-          />
-        )}
-      </Field>
-      <Field label="Confirm password" error={errors.confirmPassword}>
-        {(p) => (
-          <Input
-            {...p}
-            type="password"
-            name="confirmPassword"
-            autoComplete="new-password"
-            value={values.confirmPassword}
-            onChange={(e) => set("confirmPassword")(e.target.value)}
-          />
-        )}
-      </Field>
-      <Button type="submit" loading={isLoading} className="w-full">
-        Create account
-      </Button>
-      <p className="text-center text-sm text-muted-foreground">
-        Already registered?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
-          Sign in
-        </Link>
-      </p>
+      <div className="flex flex-col gap-5">
+        <Field label="Name" error={errors.displayName ?? serverErrors.displayName}>
+          {(p) => <IconInput {...p} {...field("displayName")} icon={UserRound} autoComplete="name" placeholder="Your name" />}
+        </Field>
+        <Field label="Email" error={errors.email ?? serverErrors.email}>
+          {(p) => (
+            <IconInput
+              {...p}
+              {...field("email")}
+              icon={Mail}
+              type="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+            />
+          )}
+        </Field>
+        <Field label="Password" hint="12 to 128 characters." error={errors.password ?? serverErrors.password}>
+          {(p) => <PasswordInput {...p} {...field("password")} autoComplete="new-password" />}
+        </Field>
+        <Field label="Confirm password" error={errors.confirmPassword}>
+          {(p) => <PasswordInput {...p} {...field("confirmPassword")} autoComplete="new-password" />}
+        </Field>
+
+        <SubmitButton loading={isLoading}>Create Account</SubmitButton>
+
+        <p className="text-center text-sm text-muted-foreground">
+          Already have an account?{" "}
+          <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
+            Sign In
+          </Link>
+        </p>
+      </div>
     </form>
   );
 }

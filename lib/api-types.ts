@@ -133,6 +133,8 @@ export interface RegisterRequest {
 export interface LoginRequest {
   email: string;
   password: string;
+  /** False: the session ends when the browser closes. Omitted: the session is remembered (older clients). */
+  rememberMe?: boolean;
 }
 
 export interface ChangePasswordRequest {

@@ -7,14 +7,16 @@
 
 /*
  * Design tokens. Dark is the default theme; html[data-theme="light"] switches to light (set from the pdd_theme
- * cookie on the server, so the first paint already has the right theme).
+ * cookie on the server, so the first paint already has the right theme). The selectors also match any element with
+ * data-theme, so a subtree can keep one theme whatever the page uses (the sign-in pages are always dark).
  *
  * Chart colours were validated with the dataviz palette validator against the card surface of each theme:
  *  - --series-1..8 (one line per account): adjacent CVD ΔE ≥ 8.4 dark / 9.1 light, normal-vision ΔE ≥ 19.
  *    Light slots 3, 4, 5 are below 3:1 on white, so multi-series charts always ship a legend and a table view.
  *  - --chart-accent / --chart-muted: emphasis form (this period in colour, previous period in grey).
  */
-:root {
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
   --background: oklch(0.145 0.006 265);
   --sidebar: oklch(0.16 0.006 265);
@@ -56,7 +58,7 @@
   --chart-axis: var(--subtle-foreground);
 }
 
-:root[data-theme="light"] {
+[data-theme="light"] {
   color-scheme: light;
   --background: oklch(0.985 0.002 265);
   --sidebar: oklch(0.975 0.003 265);
@@ -101,8 +103,10 @@
  * shadcn/ui token names (components.json: cssVariables), mapped onto the design tokens above so components added
  * with `npx shadcn add` use this dashboard's colours in both themes. They are aliases only: change the tokens above.
  * The radius scale reproduces Tailwind's defaults (sm 4px, md 6px, lg 8px, xl 12px) from one --radius value.
+ * Declared again on every [data-theme] element: an alias resolves where it is declared, not where it is used.
  */
-:root {
+:root,
+[data-theme] {
   --radius: 0.5rem;
   --card: var(--surface);
   --card-foreground: var(--foreground);
@@ -115,6 +119,23 @@
   --destructive: var(--danger);
   --destructive-foreground: var(--danger-foreground);
   --input: var(--border);
+}
+
+/*
+ * Sign-in and sign-up pages: the dark theme on a navy surface (use with data-theme="dark"). WCAG contrast on
+ * --surface, the lighter of the two: foreground 16.4:1, muted 9.7:1, subtle 6.3:1, primary 7.2:1.
+ */
+.auth-theme {
+  --background: oklch(0.155 0.035 268);
+  --surface: oklch(0.2 0.04 270);
+  --surface-raised: oklch(0.225 0.045 272);
+  --muted: oklch(0.26 0.045 272);
+  --border: oklch(0.33 0.045 272);
+  --border-strong: oklch(0.44 0.05 272);
+  --muted-foreground: oklch(0.8 0.03 270);
+  --subtle-foreground: oklch(0.68 0.03 270);
+  --primary: oklch(0.72 0.14 265);
+  --ring: oklch(0.72 0.16 280);
 }
 
 @theme inline {

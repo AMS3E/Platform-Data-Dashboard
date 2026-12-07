@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AuthHeader } from "@/features/auth/components/auth-header";
 import { RegisterForm } from "@/features/auth/components/register-form";
 
 export const metadata: Metadata = { title: "Create account" };
@@ -6,8 +7,11 @@ export const metadata: Metadata = { title: "Create account" };
 export default function RegisterPage() {
   return (
     <>
-      <h1 className="mb-1 text-xl font-semibold">Create an account</h1>
-      <p className="mb-5 text-sm text-muted-foreground">You can connect your platform accounts after signing in.</p>
+      <AuthHeader
+        title="Create Account"
+        description="You can connect your platform accounts after signing in."
+        active="/register"
+      />
       <RegisterForm />
     </>
   );

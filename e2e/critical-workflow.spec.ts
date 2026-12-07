@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial" });
 test("unauthenticated visitors are sent to sign in", async ({ page }) => {
   await page.goto("/accounts");
   await expect(page).toHaveURL(/\/login\?next=%2Faccounts/);
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome Back" })).toBeVisible();
 });
 
 test("register → sign in → add a public YouTube channel → sync → sync history", async ({ page }) => {
@@ -31,7 +31,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   await page.getByLabel("Name").fill("E2E User");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/login\?registered=1/, { timeout: AUTH_NAVIGATION_TIMEOUT });
 
@@ -43,7 +43,7 @@ test("register → sign in → add a public YouTube channel → sync → sync hi
   expect(inputValues).not.toContain(password);
 
   await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Password").filter({ visible: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).filter({ visible: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/overview/, { timeout: AUTH_NAVIGATION_TIMEOUT });
 
